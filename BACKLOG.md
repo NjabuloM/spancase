@@ -29,14 +29,16 @@ As an implementer, I want a small LangChain4j and Spring AI feasibility spike so
 
 ### SPAN-3 — Define event identity and divergent replay behavior
 
+**Status: Complete.** See [`docs/ADR/ADR-002-request-identity-and-replay-matching.md`](docs/ADR/ADR-002-request-identity-and-replay-matching.md).
+
 As a SpanCase user, I want replay to match recorded interactions predictably even when execution diverges, so that a changed decision cannot consume an unrelated recorded response.
 
 **Acceptance criteria**
 
-- Specify how logical invocation IDs are assigned and propagated across model requests, tool calls, retries and failures.
-- Specify behavior when a recorded invocation is skipped, repeated, reordered, or requested with a changed tool call ID.
-- Specify deterministic failure diagnostics for ambiguous or unmatched interactions.
-- Keep request fingerprints as drift evidence, not sole identity, as required by the specification.
+- [x] Specify how logical invocation IDs are assigned and propagated across model requests, tool calls, retries and failures.
+- [x] Specify behavior when a recorded invocation is skipped, repeated, reordered, or requested with a changed tool call ID.
+- [x] Specify deterministic failure diagnostics for ambiguous or unmatched interactions.
+- [x] Keep request fingerprints as drift evidence, not sole identity, as required by the specification.
 
 ### SPAN-4 — Define the recording and baseline lifecycle
 
