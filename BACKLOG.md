@@ -16,14 +16,16 @@ As a project maintainer, I want the README and specification to describe the sam
 
 ### SPAN-2 — Prove the framework interception boundaries
 
+**Status: Complete.** See [`spikes/framework-interception/RESULTS.md`](spikes/framework-interception/RESULTS.md).
+
 As an implementer, I want a small LangChain4j and Spring AI feasibility spike so that core abstractions are based on real interception points.
 
 **Acceptance criteria**
 
-- Demonstrate capture and substitution of one non-streaming model interaction and one tool interaction in LangChain4j.
-- Document whether framework-generated tool-call IDs or other runtime IDs must be translated during replay.
-- Demonstrate that the proposed core boundary can be represented by a small Spring AI spike, or document the incompatibility and revise the neutrality claim.
-- Keep the spike disposable; no full second adapter is required.
+- [x] Demonstrate capture and substitution of one non-streaming model interaction and one tool interaction in LangChain4j.
+- [x] Document whether framework-generated tool-call IDs or other runtime IDs must be translated during replay.
+- [x] Demonstrate that the proposed core boundary can be represented by a small Spring AI spike, or document the incompatibility and revise the neutrality claim.
+- [x] Keep the spike disposable; no full second adapter is required.
 
 ### SPAN-3 — Define event identity and divergent replay behavior
 
