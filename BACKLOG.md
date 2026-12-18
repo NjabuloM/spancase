@@ -1,0 +1,242 @@
+# SpanCase Backlog
+
+Stories are ordered by dependency. Complete the architecture and boundary decisions before committing to the recording schema; later stories build on the earlier capabilities. “Done” means the acceptance criteria below are met and the outcome is demonstrated in the repository.
+
+## Epic 1: Validate the design
+
+### SPAN-1 — Resolve product positioning
+
+As a project maintainer, I want the README and specification to describe the same product so that contributors and adopters do not build toward conflicting expectations.
+
+**Acceptance criteria**
+
+- Decide whether OpenTelemetry is a required product foundation or a future interoperability integration.
+- Align the README tagline with the decision and Sections 1 and 8 of the specification.
+- Record the decision and its consequences.
+
+### SPAN-2 — Prove the framework interception boundaries
+
+As an implementer, I want a small LangChain4j and Spring AI feasibility spike so that core abstractions are based on real interception points.
+
+**Acceptance criteria**
+
+- Demonstrate capture and substitution of one non-streaming model interaction and one tool interaction in LangChain4j.
+- Document whether framework-generated tool-call IDs or other runtime IDs must be translated during replay.
+- Demonstrate that the proposed core boundary can be represented by a small Spring AI spike, or document the incompatibility and revise the neutrality claim.
+- Keep the spike disposable; no full second adapter is required.
+
+### SPAN-3 — Define event identity and divergent replay behavior
+
+As a SpanCase user, I want replay to match recorded interactions predictably even when execution diverges, so that a changed decision cannot consume an unrelated recorded response.
+
+**Acceptance criteria**
+
+- Specify how logical invocation IDs are assigned and propagated across model requests, tool calls, retries and failures.
+- Specify behavior when a recorded invocation is skipped, repeated, reordered, or requested with a changed tool call ID.
+- Specify deterministic failure diagnostics for ambiguous or unmatched interactions.
+- Keep request fingerprints as drift evidence, not sole identity, as required by the specification.
+
+### SPAN-4 — Define the recording and baseline lifecycle
+
+As a maintainer, I want an explicit recording lifecycle so that partial writes and unreviewed data cannot become approved fixtures.
+
+**Acceptance criteria**
+
+- Define manifest, event, payload-reference and schema-version compatibility rules.
+- Define atomic candidate creation, validation, and explicit promotion behavior.
+- Define handling of incompatible schema versions and incomplete/redacted payloads.
+- Record ADR-001 through ADR-005 with decisions, alternatives, consequences and validation evidence.
+
+### SPAN-5 — Specify privacy and redaction semantics
+
+As a developer, I want to understand how redaction affects recording and replay so that sensitive data is not accidentally persisted and fixtures remain usable.
+
+**Acceptance criteria**
+
+- Define the order of capture, redaction, fingerprinting, persistence and comparison.
+- Define how redacted or omitted fields affect matching and which replay operations become unavailable.
+- Define safe defaults for payload capture and common secret handling, including failure/reporting behavior.
+- Document that redaction rules cannot guarantee discovery of every sensitive value.
+
+## Epic 2: Establish the Java project and core model
+
+### SPAN-6 — Create the Maven module skeleton
+
+As a Java developer, I want the project to build as the planned modules so that core and adapters can evolve independently.
+
+**Depends on:** SPAN-1, SPAN-2
+
+**Acceptance criteria**
+
+- Create a Maven parent and `spancase-core`, `spancase-langchain4j`, and `spancase-junit-jupiter` modules.
+- Set Java 21 as the minimum and keep framework dependencies out of core.
+- Establish license, formatting, and CI build conventions.
+
+### SPAN-7 — Implement the versioned execution event model
+
+As an adapter author, I want framework-neutral event types so that recorded executions have consistent semantics.
+
+**Depends on:** SPAN-3, SPAN-4
+
+**Acceptance criteria**
+
+- Represent scenario/execution IDs, stable event IDs, sequence, logical and parent invocation IDs, event kind, operation, outcome and provenance.
+- Represent model requests/responses, tool calls/results/errors, timing and optional trace/span IDs.
+- Keep provenance separate from contract verification status.
+- Define canonical JSON serialization and schema compatibility behavior.
+
+### SPAN-8 — Implement recording storage and validation
+
+As a developer, I want recordings to be portable and reviewable so that fixtures can be safely committed and replayed.
+
+**Depends on:** SPAN-5, SPAN-7
+
+**Acceptance criteria**
+
+- Write versioned JSONL recordings with a manifest using atomic file replacement.
+- Support configured payload capture/redaction and optional external payload references.
+- Reject incomplete recordings from baseline promotion and report missing required payloads.
+- Ensure serialization is stable and errors identify the scenario and event.
+
+## Epic 3: Record and replay agent behavior
+
+### SPAN-9 — Capture LangChain4j model and tool interactions
+
+As an agent developer, I want to record supported agent interactions without changing application behavior so that I can create replay fixtures.
+
+**Depends on:** SPAN-6, SPAN-7, SPAN-8
+
+**Acceptance criteria**
+
+- Capture non-streaming model requests/responses and tool invocation arguments/results/failures.
+- Preserve logical identity and parent-child relationships established in SPAN-3.
+- Mark live, recorded and stubbed event origins accurately.
+- Demonstrate a fixture with the reference agent.
+
+### SPAN-10 — Match requests and report drift
+
+As a developer, I want logical matching and explicit drift reports so that changed requests are visible without accidentally selecting the wrong response.
+
+**Depends on:** SPAN-9
+
+**Acceptance criteria**
+
+- Canonicalize model requests and tool arguments according to documented rules.
+- Match model interactions by logical identity and report request fingerprint differences under IGNORE/WARN/FAIL policies (WARN by default).
+- Require logical identity, tool name and canonical arguments for tool replay; report material mismatches.
+- Apply only explicitly configured normalization rules.
+
+### SPAN-11 — Implement safe deterministic replay
+
+As a developer, I want to replay a fixture without external access so that application logic can be tested offline.
+
+**Depends on:** SPAN-10
+
+**Acceptance criteria**
+
+- Supply recorded model responses and tool results for supported sequential, non-streaming flows.
+- Fail clearly on missing, ambiguous, incompatible or mismatched interactions.
+- Never fall back to a live model or real tool in replay.
+- Demonstrate replay without provider credentials or external tool access.
+
+## Epic 4: Contracts and JUnit workflow
+
+### SPAN-12 — Define reusable behavioral contracts
+
+As a test author, I want deterministic assertions over execution events so that agent behavior can be checked independent of execution mode.
+
+**Depends on:** SPAN-7
+
+**Acceptance criteria**
+
+- Support required/prohibited invocation, invocation counts, ordering, allowlists and execution budgets.
+- Support argument and structured output JSON Schema validation.
+- Report each failure with the violated rule and relevant event.
+- Keep baseline differences distinct from invariant failures; no LLM judge is used.
+
+### SPAN-13 — Integrate scenarios with JUnit 5
+
+As a Java test author, I want a JUnit extension for scenario setup and reporting so that SpanCase fits normal Maven test workflows.
+
+**Depends on:** SPAN-8, SPAN-11, SPAN-12
+
+**Acceptance criteria**
+
+- Configure scenario, mode, fixture/baseline and interaction strategies through a documented Java API.
+- Produce actionable test failures for missing fixtures, replay mismatches and contract violations.
+- Support record as candidate creation and require an explicit update action for promotion.
+- Ensure missing recordings never trigger automatic record-if-missing behavior.
+
+## Epic 5: Live verification and behavioral comparison
+
+### SPAN-14 — Configure independent model and tool strategies
+
+As a test author, I want model and tool strategies configured independently so that live-model tests can use controlled tools.
+
+**Depends on:** SPAN-9, SPAN-13
+
+**Acceptance criteria**
+
+- Support LIVE and RECORDED model strategies and LIVE, RECORDED, STUBBED and DENY tool strategies.
+- Require explicit configuration for real tool execution.
+- Verify strategy combinations and failures are reported before unsafe fallback can occur.
+
+### SPAN-15 — Verify live executions against contracts
+
+As a developer, I want to run a live model with controlled tools and deterministic contracts so that prompt/model changes can be evaluated.
+
+**Depends on:** SPAN-12, SPAN-14
+
+**Acceptance criteria**
+
+- Capture live executions and evaluate contracts independently of model variability.
+- Include a demonstration of prohibited tool use and a passing/failing contract outcome.
+- Make provider credentials and external execution requirements explicit in test configuration.
+
+### SPAN-16 — Compare executions with approved baselines
+
+As a developer, I want categorized behavioral diffs so that changes can be reviewed without treating every difference as a failure.
+
+**Depends on:** SPAN-10, SPAN-13, SPAN-15
+
+**Acceptance criteria**
+
+- Report added/missing invocations, order changes, argument/model-request drift, output structure, budgets and outcome changes.
+- Ignore configured volatile metadata in semantic comparison.
+- Keep diff results distinct from contract failures.
+- Require explicit promotion of an accepted candidate; show the source-control review path.
+
+## Epic 6: Release readiness
+
+### SPAN-17 — Deliver the end-to-end reference workflow
+
+As an external Java developer, I want a runnable example covering the primary lifecycle so that I can evaluate SpanCase before adoption.
+
+**Depends on:** SPAN-11, SPAN-13, SPAN-15, SPAN-16
+
+**Acceptance criteria**
+
+- Demonstrate record, offline replay, live verification, categorized diff and explicit baseline update.
+- Include a quick start, Maven/CI example, architecture and security documentation.
+- State supported and deferred execution limits, including sequential/non-streaming scope.
+- Provide repository automation that builds the modules and runs the example checks.
+
+### SPAN-18 — Prepare the first versioned release
+
+As a maintainer, I want a release checklist and compatibility statement so that adopters can depend on a clearly scoped version.
+
+**Depends on:** SPAN-17
+
+**Acceptance criteria**
+
+- Publish module coordinates, supported Java/framework versions and schema compatibility policy.
+- Document known limitations and migration expectations.
+- Complete the Apache-2.0 release metadata and versioned release notes.
+
+## Risks to track
+
+- **Interaction identity under divergent trajectories:** If the agent skips or repeats calls, choosing the “next” recording by sequence can feed the wrong result. Resolve in SPAN-3 before schema and adapter implementation.
+- **Framework IDs and replay substitution:** Tool-call IDs may be generated by the model/framework and referenced in follow-up messages. Resolve translation requirements in SPAN-2/SPAN-3.
+- **Redaction versus replayability:** Redacting a field used by request matching can make fixtures unusable or hide drift. Define the processing order and explicit limitations in SPAN-5.
+- **README/specification positioning mismatch:** README calls SpanCase “OpenTelemetry-native,” while the specification makes OpenTelemetry optional and secondary. Resolve in SPAN-1.
+- **Single-run diff confidence:** One live trajectory may be noise. The specification defers aggregation; document this limitation in the first release and consider multi-run aggregation after initial adoption.
