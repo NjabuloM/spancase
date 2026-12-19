@@ -336,6 +336,18 @@ Initial replay guarantees are restricted to sequential execution.
 
 The event model should support future parallel execution without requiring a fundamental recording-format redesign.
 
+### Logical identity and divergent replay
+
+Logical interaction identity is defined independently of event order, request fingerprints, provider request IDs and model-generated tool-call IDs. The logical address consists of the scenario key, parent logical invocation key, stable operation key, and an optional stable occurrence key. Event sequence records observed order; it is not a response-selection key.
+
+Model request fingerprints are compared only after a logical interaction is selected and are handled by the configured model drift policy. Tool replay additionally requires a matching tool name and canonical arguments. Framework tool-call IDs are opaque correlation metadata: preserve recorded IDs in replayed messages, or explicitly map regenerated IDs to a uniquely addressed tool invocation.
+
+Replay must not fall through to the next event when an interaction is missing or already consumed. It must fail on unmatched, ambiguous, duplicate or materially mismatched interactions and report recorded interactions left unconsumed at completion. A repeated operation must declare either a stable semantic occurrence key or a positional policy asserting invariant count and order. SpanCase must reject repeated addresses without either policy; positional indices cannot safely identify occurrences after a skipped repetition.
+
+Retry capture is limited to the supported interception boundary. Provider-internal retries hidden below that boundary are opaque; SpanCase records the final response or exception it observes. A new model/tool call is a new logical interaction unless the caller explicitly groups it as another attempt under the same logical address. Replay consumes each recorded attempt outcome once and reproduces its response or exception in attempt order.
+
+See [ADR-002: Request Identity, Matching and Drift Policies](docs/ADR/ADR-002-request-identity-and-replay-matching.md) for the decision, diagnostic codes and detailed constraints.
+
 ## 5.3 Behavioural contracts
 
 SpanCase must provide a deterministic API for defining assertions against observable agent behaviour.
@@ -864,7 +876,7 @@ An external Java developer can integrate SpanCase into a supported application, 
 
 # 13. Architecture Decision Records
 
-The following ADRs must be established during Milestone 0.
+The following ADRs govern the architectural decisions planned for Milestone 0. Their status is noted individually; accepted decisions are linked here.
 
 ### ADR-001: Execution event model and recording format
 
@@ -879,15 +891,14 @@ Determine:
 
 ### ADR-002: Request identity, matching and drift policies
 
-Determine:
+**Status: Accepted.** See [ADR-002](docs/ADR/ADR-002-request-identity-and-replay-matching.md).
 
-- Model invocation identity.
-- Tool invocation identity.
-- Canonical request fingerprints.
-- Configurable argument normalisation.
-- Model-request drift behaviour.
-- Sequential execution guarantees.
-- Future parallel execution compatibility.
+The decision establishes:
+
+- Logical interaction address structure and repeated-operation identity policies.
+- Model and tool matching, including request fingerprint drift handling.
+- Retry visibility and attempt selection at the interception boundary.
+- Fail-closed replay behavior and deterministic diagnostics.
 
 ### ADR-003: Model and tool interception boundaries
 
