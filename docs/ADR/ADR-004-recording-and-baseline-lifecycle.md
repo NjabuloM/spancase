@@ -32,12 +32,14 @@ Each recording is an immutable directory bundle:
 - Format identifier and schema version.
 - Scenario ID, recording ID and execution ID.
 - Producer name/version and recording creation metadata.
-- Event stream path and event count or integrity digest.
+- Event stream path, event count, and mandatory SHA-256 digest of the event stream.
 - Required format features and capture-completeness metadata.
 - Payload references and integrity digests where external payloads are used.
 - Execution outcome, kept distinct from recording integrity and contract verification.
 
-Payload references must be relative to the recording bundle, remain inside it after path resolution, and include a digest so missing or changed content is detected. Credentials and authentication headers are never payloads. Payload policy/redaction metadata is visible in the manifest without making a redacted field appear replayable.
+The mandatory `eventsSha256` is computed over the exact persisted bytes of `events.jsonl` after the file is closed: UTF-8 bytes including every newline and the final newline if present. Readers hash raw file bytes without parsing, reserializing or normalizing line endings, then compare the lowercase hexadecimal SHA-256 digest with the manifest. `eventCount` is also required as useful truncation/structure metadata; it does not replace the digest. The manifest itself is not included in this digest. This checksum detects event-stream changes relative to the manifest, but does not authenticate the bundle against an actor who can rewrite both.
+
+Payload references must be relative to the recording bundle, remain inside it after path resolution, and include a SHA-256 digest so missing or changed content is detected. Credentials and authentication headers are never payloads. Payload policy/redaction metadata is visible in the manifest without making a redacted field appear replayable.
 
 ### Schema compatibility
 
@@ -58,7 +60,7 @@ A `record` operation writes to a unique temporary sibling directory, never direc
 1. Creates the temporary bundle and records events/payloads.
 2. Writes and closes the event stream and payloads, then verifies paths, counts, digests, required fields and schema support.
 3. Writes the manifest last as the seal for a complete bundle.
-4. Promotes the temporary directory to `recordings/<recording-id>` with an atomic same-filesystem move. If atomic move is unavailable, fail explicitly; do not silently fall back to a partially visible multi-file write.
+4. Publishes the temporary directory to `recordings/<recording-id>` with an atomic same-filesystem move using no-overwrite semantics. Generate a unique recording ID; if the destination already exists (including a concurrent collision), fail with `RECORDING_ID_COLLISION`. Never replace or mutate an existing sealed recording. If atomic move is unavailable, fail explicitly; do not silently fall back to a partially visible multi-file write.
 
 Capture state is separate from execution outcome:
 
@@ -86,12 +88,13 @@ Structural validity does not guarantee replayability. The reader checks required
 
 - Candidate capture state is `VALID` and its schema is supported by the current reader.
 - The manifest, event stream, and all referenced payloads pass integrity checks.
-- All configured contracts passed; if no contracts were configured, the explicit promotion action remains the approval.
+- Re-evaluate every configured contract against the candidate's immutable event stream during `update`. Do not rely on verification status captured during `record` or an earlier `verify` run. Every configured contract must return `PASSED`; any `NOT_EVALUATED`, `SKIPPED` or `FAILED` result blocks promotion and is reported. If a contract needs data unavailable in the recording, its result is `NOT_EVALUATED` and promotion is blocked.
+- If no contracts are configured, the explicit `update` action remains the approval.
 - The candidate has not already been mutated; recordings are immutable after sealing.
 
-An agent execution failure is not by itself an integrity failure. A failed execution can be promoted only when its configured contracts pass (for example, a scenario intentionally expects a tool failure); otherwise promotion is rejected with the failing verification details.
+An agent execution failure is not by itself an integrity failure. A failed execution can be promoted only when its configured contracts pass (for example, a scenario intentionally expects a tool failure); otherwise promotion is rejected with the failing verification details. The `baseline.json` pointer records the recording ID and schema version plus the contract-set fingerprint and fresh `PASSED` results used for this promotion. These results remain verification evidence, separate from event provenance and execution outcome. The fingerprint is SHA-256 over the canonical, sorted list of stable contract IDs, their declared configuration, and the evaluator version; results are keyed by contract ID.
 
-`baseline.json` is a small pointer containing the approved recording ID and schema version. Promotion writes a temporary pointer beside it, validates the target bundle, then atomically replaces the pointer. This keeps the prior baseline selected until promotion completes and supports a source-control review of both the new immutable recording and pointer change. Promotion never rewrites the candidate and never occurs implicitly during `record`, `replay`, `verify` or `diff`.
+`baseline.json` is a small pointer containing the approved recording ID, schema version, contract-set fingerprint, and promotion verification results. Promotion writes a temporary pointer beside it, validates the target bundle, then atomically replaces the pointer. This keeps the prior baseline selected until promotion completes and supports a source-control review of both the new immutable recording and pointer change. Promotion never rewrites the candidate and never occurs implicitly during `record`, `replay`, `verify` or `diff`.
 
 Missing or incompatible baseline pointers, recordings or payloads fail with actionable diagnostics. Automatic record-if-missing is not supported.
 
@@ -101,10 +104,12 @@ Missing or incompatible baseline pointers, recordings or payloads fail with acti
 |---|---|
 | `RECORDING_INCOMPLETE` | Candidate was not sealed or required capture data is missing. |
 | `RECORDING_INVALID` | Structure, path, digest or schema validation failed. |
+| `RECORDING_ID_COLLISION` | A candidate destination already exists; the sealed recording was not replaced. |
 | `RECORDING_SCHEMA_UNSUPPORTED` | Reader does not support the manifest major version or a required feature. |
 | `RECORDING_PAYLOAD_UNAVAILABLE` | A required payload was omitted, redacted or is missing. |
 | `BASELINE_MISSING` | No approved baseline pointer/target exists. |
 | `BASELINE_CANDIDATE_INELIGIBLE` | Candidate fails integrity, compatibility or configured verification requirements. |
+| `BASELINE_CONTRACTS_UNVERIFIED` | A configured contract returned `NOT_EVALUATED` or `SKIPPED` during promotion re-evaluation. |
 
 Diagnostics identify scenario/recording and relevant event or payload reference, and avoid printing sensitive content.
 
@@ -113,6 +118,8 @@ Diagnostics identify scenario/recording and relevant event or payload reference,
 ### Positive consequences
 
 - A crash cannot publish a partial directory as a valid candidate or replace the selected baseline.
+- An ID collision cannot overwrite a sealed recording.
+- The mandatory event digest detects changes to persisted event bytes even when event count is unchanged.
 - Baseline promotion is one explicit, reviewable pointer change after candidate validation.
 - Schema readers fail closed on incompatible semantics and do not mutate fixtures during load.
 - Captured agent failures can be represented without conflating execution outcome with recording validity or test verification.
@@ -124,6 +131,7 @@ Diagnostics identify scenario/recording and relevant event or payload reference,
 - Atomic directory moves and pointer replacement require staging on the same filesystem; unsupported filesystems produce an explicit error.
 - Source-control promotion may add a recording bundle as well as update the pointer.
 - Comparison capabilities are limited when payloads were omitted or redacted.
+- Contract re-evaluation during promotion requires configured contract definitions and an evaluator to be available, with all required contract inputs present in the candidate event stream.
 
 ## Alternatives considered
 

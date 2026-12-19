@@ -444,7 +444,7 @@ Initial operations:
 
 Baseline promotion must never happen implicitly.
 
-A developer must explicitly request an update through the supported Java, JUnit or Maven integration.
+A developer must explicitly request an update through the supported Java, JUnit or Maven integration. During `update`, SpanCase re-evaluates every configured contract against the immutable candidate event stream; it does not rely on prior verification status. Every configured contract must return `PASSED`. `NOT_EVALUATED`, `SKIPPED` or `FAILED` blocks promotion. If no contracts are configured, the explicit update action is the approval.
 
 The resulting baseline change should be reviewable as a normal source-control change.
 
@@ -474,9 +474,13 @@ Recordings must use a portable, versioned JSONL-based event format.
 
 A recording should contain:
 
-- A manifest describing the scenario, execution, producer, schema version, capture completeness and integrity metadata.
+- A manifest describing the scenario, execution, producer, schema version, capture completeness, event count and mandatory event-stream integrity digest.
 - An ordered stream of execution events.
 - Optional external payload files, referenced relative to the bundle and protected by integrity digests.
+
+The manifest must contain `eventCount` and `eventsSha256`. `eventsSha256` is SHA-256 over the exact persisted UTF-8 bytes of `events.jsonl`, including line endings and the final newline if present. Readers hash raw bytes without reserialization or newline normalization. The event count is additional metadata and cannot substitute for the digest. This checksum detects event changes relative to the manifest; it is not a signature authenticating the bundle.
+
+Candidate publication must never overwrite an existing `recordings/<recording-id>` directory. A collision fails with `RECORDING_ID_COLLISION`; the existing sealed recording remains unchanged.
 
 The manifest is the seal for a complete recording bundle and is written after the event stream and payload files. Readers must reject unsupported major schema versions and unknown required features; they may ignore unknown optional fields within a supported major version. Loading a recording must not silently migrate or mutate it.
 
@@ -484,7 +488,7 @@ Recording integrity, agent execution outcome and contract verification are separ
 
 Replay validates required payload availability before invoking any model or tool. Omitted or redacted required payloads cause an actionable failure. Comparison may use only categories supported by captured data and must not treat unavailable semantic values as equal.
 
-Candidate creation writes to a temporary sibling bundle, validates it, seals it with the manifest, then moves it atomically into the recordings directory. Baseline promotion atomically replaces the small `baseline.json` pointer after validating its target. If the required atomic move cannot be performed, the operation fails without replacing the existing baseline.
+Candidate creation writes to a temporary sibling bundle, validates it, seals it with the manifest, then publishes it with an atomic same-filesystem, no-overwrite directory move. If the recording ID already exists or the required atomic move cannot be performed, the operation fails without replacing the existing bundle. Baseline promotion atomically replaces the small `baseline.json` pointer after validating its target and re-evaluating configured contracts. The pointer records the contract-set fingerprint and fresh passing results used for promotion.
 
 Each event should support:
 

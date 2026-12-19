@@ -99,7 +99,8 @@ As a developer, I want recordings to be portable and reviewable so that fixtures
 
 **Acceptance criteria**
 
-- Write versioned JSONL recordings with a manifest using atomic file replacement.
+- Write each candidate into a temporary sibling directory; include the manifest, JSONL event stream and optional payloads, validate the complete bundle, then atomically publish the directory with no-overwrite semantics. Fail on an existing recording ID or unsupported atomic move.
+- Require a SHA-256 digest of the exact persisted `events.jsonl` bytes and retain event count as additional manifest metadata.
 - Support configured payload capture/redaction and optional external payload references.
 - Reject incomplete recordings from baseline promotion and report missing required payloads.
 - Ensure serialization is stable and errors identify the scenario and event.
@@ -170,7 +171,7 @@ As a Java test author, I want a JUnit extension for scenario setup and reporting
 
 - Configure scenario, mode, fixture/baseline and interaction strategies through a documented Java API.
 - Produce actionable test failures for missing fixtures, replay mismatches and contract violations.
-- Support record as candidate creation and require an explicit update action for promotion.
+- Support record as candidate creation and require an explicit update action for promotion. During update, re-evaluate configured contracts against the immutable candidate events and reject `NOT_EVALUATED`, `SKIPPED` or `FAILED`; when no contracts are configured, require explicit developer approval.
 - Ensure missing recordings never trigger automatic record-if-missing behavior.
 
 ## Epic 5: Live verification and behavioral comparison
