@@ -38,13 +38,16 @@ Assign the logical address when the interaction begins and retain it through com
 
 - Match a model interaction by its full logical address. Do not use a request fingerprint, provider request ID, tool-call ID, timestamp or event sequence as identity.
 - After selecting the interaction, canonicalize and compare the current request with the recorded request. Apply the configured model drift policy (`IGNORE`, `WARN`, or `FAIL`; default `WARN`) independently of selection.
-- Provider-level retries remain attempts of the same logical model interaction. Record each attempt and outcome under that interaction, with a distinct attempt number/event ID. Do not consume a new logical response for each retry.
-- A new model turn initiated by orchestration is a new logical interaction, even when its request is identical to an earlier turn.
+- Capture and replay semantics apply at the SpanCase interception boundary. Provider-internal retries below that boundary are opaque: record the final response, or the final exception if the boundary call fails. Do not claim to record or replay hidden provider attempts. A future provider-specific integration may expose them as additional diagnostics.
+- Every model call crossing the boundary is a new logical interaction by default, including a call made by application retry code. An application may explicitly mark calls as attempts in one retry group by reusing the same logical address and assigning an increasing attempt index. Do not infer retry grouping from equal requests, timing, or adjacency.
+- For an explicitly grouped retry, record the outcome of each boundary attempt (response or exception) under the one logical interaction. Replay consumes the recorded attempt outcomes in order within that group: it reproduces the failed attempt so the caller's retry logic runs, then supplies the subsequent recorded outcome. Each attempt outcome is consumed at most once. A request for an unrecorded attempt fails; attempts are not treated as additional logical interactions.
+- A new model turn initiated by orchestration is a new logical interaction, even when its request is identical to an earlier turn, unless the caller explicitly declares it to be an attempt in a retry group.
 
 ### Tool calls and framework IDs
 
 - Address a tool invocation by its parent model interaction plus a stable tool-operation key and, where necessary, a stable occurrence key within that model response.
 - After selecting by address, require the tool name and canonicalized arguments to match. A material name or argument difference is a mismatch; only explicitly configured normalization may remove known volatile values.
+- Tool retries follow the same boundary rule: retries hidden inside a tool implementation are opaque and only the final result/exception is observed; an additional tool execution crossing the SpanCase boundary is a new logical interaction unless the caller explicitly groups it as another attempt. Explicitly grouped tool attempts record and replay each result/exception in attempt order.
 - Framework/provider tool-call IDs are opaque correlation metadata, not logical identity. Do not fail solely because an ID differs when the logical address is unique and name/arguments match.
 - Preserve the recorded framework ID when replaying the recorded assistant response and constructing its tool-result message. If an adapter must substitute a different runtime ID, maintain an explicit per-response mapping from that ID to the logical tool invocation. Fail if mapping by address, name and arguments is ambiguous or inconsistent; never guess from event order alone.
 - The LangChain4j `ToolExecutor` exposes the tool-call ID. Spring AI `ToolCallback` does not, so a Spring adapter must correlate callback execution through the enclosing model response/tool loop or tool manager.
@@ -52,9 +55,9 @@ Assign the logical address when the interaction begins and retain it through com
 ### Divergent execution and consumption
 
 - Resolve every replay request by logical address, regardless of event completion order. Initial supported replay remains sequential.
-- Consume each recorded interaction at most once. Never fall through to the next recorded event when an address is missing or already consumed.
-- At the end of replay, report recorded interactions that were not consumed. These represent skipped recorded behavior; they do not shift the identity of later interactions.
-- An extra runtime interaction without a recorded address fails immediately. A repeated runtime interaction cannot consume an already-used recording.
+- Resolve a logical interaction once. For a non-retry interaction, its single recorded outcome may be consumed once. For an explicitly grouped retry, resolve the shared logical address and consume each `(logical address, attempt index)` outcome once, in attempt order. Never fall through to the next recorded interaction or attempt when an address/index is missing or already consumed.
+- At the end of replay, report recorded interactions that were not consumed. These represent skipped recorded behavior; they do not shift the identity of later interactions. Also report unconsumed outcomes within a retry group.
+- An extra runtime interaction without a recorded address fails immediately, and a repeated call cannot consume an already-used non-retry outcome or attempt outcome.
 - Reordered interactions with distinct stable addresses resolve independently; their observed order remains available to contract evaluation and behavioral diff. A repeated operation identified only by ordinal is safe only while its count/order remains invariant.
 
 ### Deterministic diagnostics
@@ -66,10 +69,12 @@ Failures and drift reports use stable codes and include the scenario, logical ad
 | `REPLAY_UNMATCHED_INTERACTION` | No recording exists for the requested logical address. |
 | `REPLAY_AMBIGUOUS_INTERACTION` | More than one recorded interaction has the requested address. |
 | `IDENTITY_OCCURRENCE_REQUIRED` | A repeated operation has no stable occurrence key and no declared positional policy. |
-| `REPLAY_DUPLICATE_CONSUMPTION` | The same recorded interaction was requested more than once. |
+| `REPLAY_DUPLICATE_CONSUMPTION` | The same non-retry interaction outcome or retry attempt outcome was requested more than once. |
+| `REPLAY_UNMATCHED_ATTEMPT` | A retry group requested an attempt for which no outcome was recorded. |
 | `REPLAY_TOOL_MISMATCH` | The addressed tool name or canonical arguments differ. |
 | `REPLAY_TOOL_ID_UNRESOLVED` | A framework tool-call ID cannot be correlated unambiguously with the addressed tool invocation. |
 | `REPLAY_UNCONSUMED_INTERACTION` | Replay completed with a recorded interaction that was never requested. |
+| `REPLAY_UNCONSUMED_ATTEMPT` | Replay completed before consuming all outcomes recorded for an explicit retry group. |
 | `MODEL_REQUEST_DRIFT` | The addressed model interaction matched, but its canonical request changed. This is governed by the configured drift policy. |
 
 Diagnostics must not include sensitive payload content by default; they may identify the differing field and show redacted or hashed values according to payload policy.
@@ -87,6 +92,7 @@ Diagnostics must not include sensitive payload content by default; they may iden
 ### Negative consequences
 
 - Safe replay of repeated operations under divergent control flow may require an explicit occurrence key from application code or an adapter.
+- Automatic visibility into provider-internal retries is outside the initial adapter boundary; reliable attempt-by-attempt replay requires an explicit retry-group signal at that boundary.
 - Framework adapters must track parent/child addresses and translate opaque tool IDs when they reconstruct message sequences.
 - The core cannot infer semantic correspondence between two repeated, otherwise indistinguishable calls. It must report this limitation rather than claim safe matching.
 
