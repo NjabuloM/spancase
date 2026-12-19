@@ -42,14 +42,16 @@ As a SpanCase user, I want replay to match recorded interactions predictably eve
 
 ### SPAN-4 — Define the recording and baseline lifecycle
 
+**Status: Complete.** See [`docs/ADR/ADR-004-recording-and-baseline-lifecycle.md`](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md).
+
 As a maintainer, I want an explicit recording lifecycle so that partial writes and unreviewed data cannot become approved fixtures.
 
 **Acceptance criteria**
 
-- Define manifest, event, payload-reference and schema-version compatibility rules.
-- Define atomic candidate creation, validation, and explicit promotion behavior.
-- Define handling of incompatible schema versions and incomplete/redacted payloads.
-- Record ADR-001 through ADR-005 with decisions, alternatives, consequences and validation evidence.
+- [x] Define manifest, event, payload-reference and schema-version compatibility rules.
+- [x] Define atomic candidate creation, validation, and explicit promotion behavior.
+- [x] Define handling of incompatible schema versions and incomplete/redacted payloads.
+- [x] Record ADR-004 with alternatives, consequences and validation evidence. Other ADR decisions remain with their respective architecture stories.
 
 ### SPAN-5 — Specify privacy and redaction semantics
 

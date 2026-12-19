@@ -458,10 +458,15 @@ Automatic record-if-missing behaviour is excluded from the initial release.
 src/test/resources/spancase/
     customer-support/
         scenario.json
-        baseline.jsonl
+        baseline.json
+        recordings/
+            <recording-id>/
+                manifest.json
+                events.jsonl
+                payloads/       # optional
 ```
 
-The final directory convention may be configurable.
+`baseline.json` points to an immutable recording bundle. Candidate recordings are written under `recordings/<recording-id>/`; the approved baseline pointer changes only through explicit promotion. The final directory convention may be configurable.
 
 ## 5.6 Recording format
 
@@ -469,9 +474,17 @@ Recordings must use a portable, versioned JSONL-based event format.
 
 A recording should contain:
 
-- A manifest describing the scenario and schema version.
+- A manifest describing the scenario, execution, producer, schema version, capture completeness and integrity metadata.
 - An ordered stream of execution events.
-- Optional external payload files where required.
+- Optional external payload files, referenced relative to the bundle and protected by integrity digests.
+
+The manifest is the seal for a complete recording bundle and is written after the event stream and payload files. Readers must reject unsupported major schema versions and unknown required features; they may ignore unknown optional fields within a supported major version. Loading a recording must not silently migrate or mutate it.
+
+Recording integrity, agent execution outcome and contract verification are separate. A fully captured execution that failed can still be a valid candidate; promotion requires a valid, compatible bundle and passing configured contracts. Without configured contracts, promotion still requires an explicit developer action.
+
+Replay validates required payload availability before invoking any model or tool. Omitted or redacted required payloads cause an actionable failure. Comparison may use only categories supported by captured data and must not treat unavailable semantic values as equal.
+
+Candidate creation writes to a temporary sibling bundle, validates it, seals it with the manifest, then moves it atomically into the recordings directory. Baseline promotion atomically replaces the small `baseline.json` pointer after validating its target. If the required atomic move cannot be performed, the operation fails without replacing the existing baseline.
 
 Each event should support:
 
@@ -912,13 +925,15 @@ Determine:
 
 ### ADR-004: Recording lifecycle and baseline promotion
 
-Determine:
+**Status: Accepted.** See [ADR-004](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md).
 
-- Candidate recording creation.
-- Approved baseline representation.
-- Recording and replay configuration.
-- Baseline promotion workflow.
-- Handling of missing or incompatible recordings.
+The decision establishes:
+
+- Immutable recording bundles with a manifest, JSONL events and optional referenced payloads.
+- Schema compatibility and explicit migration rules.
+- Atomic candidate sealing and baseline-pointer promotion.
+- Replay behavior for incomplete, redacted or incompatible data.
+- Separation of recording integrity, execution outcome and verification status.
 
 ### ADR-005: Framework-neutral integration architecture
 
