@@ -100,22 +100,24 @@ As an adapter author, I want framework-neutral event types so that recorded exec
 
 ### SPAN-8 — Implement recording storage and validation
 
+**Status: Complete.** See the [storage guide and validation evidence](docs/recording-storage.md).
+
 As a developer, I want recordings to be portable and reviewable so that fixtures can be safely committed and replayed.
 
 **Depends on:** SPAN-5, SPAN-7
 
 **Acceptance criteria**
 
-- Stage the manifest, JSONL stream and optional payloads in a temporary sibling directory. Validate the complete bundle before publishing it in one atomic directory move.
-- Follow the [ADR-004 publication lock protocol](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock). Hold the JVM mutex and exclusive file lock across the destination check and move. Fail safely if locking or atomic publication is unavailable.
-- Demonstrate that concurrent publishers using the same ID, both within one JVM and across JVMs, produce one intact candidate. The losing publisher reports `RECORDING_ID_COLLISION`.
-- Write `events.jsonl` as UTF-8 without a BOM and with one LF after every event, including the last. Validate the encoding, delimiters, event count and SHA-256 of the exact stored bytes. Demonstrate stable event and payload digests across Git checkouts with and without automatic CRLF conversion.
-- Support optional external payload references. Default to metadata only and apply mandatory and scenario redaction rules to selected payloads and embedded copies before fingerprinting or staging. Abort publication on policy errors.
-- Protect sensitive map keys in payloads, metadata and diagnostics. Include [matching identifiers](docs/ADR/ADR-007-privacy-and-redaction.md#matching-compatibility) in the manifest whenever the recording contains request fingerprints.
-- Reject incomplete recordings from baseline promotion and report missing required payloads.
-- Ensure serialization is stable and errors identify the scenario and event.
+- [x] Stage the manifest, JSONL stream and optional payloads in a temporary sibling directory. Validate the complete bundle before publishing it in one atomic directory move.
+- [x] Follow the [ADR-004 publication lock protocol](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock). Hold the JVM mutex and exclusive file lock across the destination check and move. Fail safely if locking or atomic publication is unavailable.
+- [x] Demonstrate that concurrent publishers using the same ID, both within one JVM and across JVMs, produce one intact candidate. The losing publisher reports `RECORDING_ID_COLLISION`.
+- [x] Write `events.jsonl` as UTF-8 without a BOM and with one LF after every event, including the last. Validate the encoding, delimiters, event count and SHA-256 of the exact stored bytes. Demonstrate stable event and payload digests across Git checkouts with and without automatic CRLF conversion.
+- [x] Support optional external payload references. Default to metadata only and apply mandatory and scenario redaction rules to selected payloads and embedded copies before fingerprinting or staging. Abort publication on policy errors.
+- [x] Protect sensitive map keys in payloads, metadata and diagnostics. Include [matching identifiers](docs/ADR/ADR-007-privacy-and-redaction.md#matching-compatibility) in the manifest whenever the recording contains request fingerprints.
+- [x] Reject incomplete recordings from baseline promotion and report missing required payloads.
+- [x] Ensure serialization is stable and errors identify the scenario and event.
 
-**Implementation note.** Consider a recording exception with structured error codes so callers can distinguish malformed data, exceeded limits and unsupported schemas without parsing diagnostic text.
+Use `RecordingException.code()` to distinguish invalid data, exceeded limits and unsupported schemas.
 
 ## Epic 3: Record and replay agent behavior
 
@@ -141,6 +143,7 @@ As a developer, I want logical matching and explicit drift reports so that chang
 **Acceptance criteria**
 
 - Canonicalize model requests and tool arguments according to documented rules.
+- Define which provider and model identifiers, messages, tool definitions, sampling parameters and other model settings contribute to the fingerprint. Version the matching identifiers when changing the current payload-only profile.
 - Check current privacy restrictions before reusing a fingerprint. If matching identifiers differ or are missing, recompute both fingerprints under the same current rules when complete permitted inputs exist. Otherwise apply the unavailable drift policy.
 - Match model interactions by logical identity and report request fingerprint differences under IGNORE/WARN/FAIL policies (WARN by default).
 - Distinguish unavailable request comparisons from observed drift. Apply the [Section 5.2 drift policies](SPECIFICATION.md#model-drift-policies) without fingerprinting withheld values.
@@ -261,6 +264,8 @@ As a maintainer, I want a release checklist and compatibility statement so that 
 - Complete the Apache-2.0 release metadata and versioned release notes.
 
 ## Risks to track
+
+- **Recording size.** The store reads fixtures into memory. Consider configurable limits on total bundle bytes, event count, individual payload bytes and aggregate external payload bytes in a future storage story.
 
 - **Interaction identity under divergent trajectories:** If the agent skips or repeats calls, choosing the “next” recording by sequence can feed the wrong result. Resolve in SPAN-3 before schema and adapter implementation.
 - **Framework IDs and replay substitution:** Tool-call IDs may be generated by the model/framework and referenced in follow-up messages. Resolve translation requirements in SPAN-2/SPAN-3.

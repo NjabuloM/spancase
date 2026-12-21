@@ -38,7 +38,9 @@ Each event has one `provenance` of `LIVE`, `RECORDED` or `STUBBED`. The kind det
 
 Use safe labels for identifiers and apply [ADR-007](ADR-007-privacy-and-redaction.md) before constructing a payload. The codec serialises the supplied data. It cannot decide which values are safe. Default to `{"omitted":"capture-disabled"}` when a category is disabled.
 
-Every payload node has exactly one of these forms.
+Within a [recording bundle](../recording-storage.md), a complete payload may instead be stored as a top-level reference such as `{"reference":"payloads/2.json"}`. The recording reader verifies the manifest reference and digest before restoring the payload. Standalone events require inline data.
+
+Every inline payload node has exactly one of these forms.
 
 | Form | Example | Availability |
 |---|---|---|

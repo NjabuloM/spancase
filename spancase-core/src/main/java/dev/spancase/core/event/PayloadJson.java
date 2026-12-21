@@ -60,9 +60,18 @@ final class PayloadJson {
         }
     }
 
+    static boolean matchesReference(JsonNode node, String expected) {
+        return node.isObject()
+                && expected.equals(node.path("reference").textValue())
+                && !node.has("availability")
+                && !node.has("withheld")
+                && FORMS.stream().noneMatch(node::has);
+    }
+
     static Payload read(JsonNode node) {
         if (!node.isObject()
                 || node.has("availability")
+                || node.has("reference")
                 || FORMS.stream().filter(node::has).count() != 1) {
             throw invalid();
         }
