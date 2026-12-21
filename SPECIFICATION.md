@@ -444,7 +444,9 @@ Initial operations:
 
 Baseline promotion must never happen implicitly.
 
-A developer must explicitly request an update through the supported Java, JUnit or Maven integration.
+A developer must explicitly request an update through the supported Java, JUnit or Maven integration. During `update`, SpanCase re-evaluates every configured contract against the immutable candidate event stream; it does not rely on prior verification status. Every configured contract must return `PASSED`. `NOT_EVALUATED`, `SKIPPED` or `FAILED` blocks promotion. If no contracts are configured, the explicit update action is the approval.
+
+After validating the bundle and evaluating contracts, `update` stages a sibling pointer containing the recording ID, schema version, contract-set fingerprint and fresh passing results. Under the scenario publication lock, it atomically installs or replaces `baseline.json`. If the filesystem provider cannot guarantee the required operation, fail with `BASELINE_ATOMIC_MOVE_UNSUPPORTED` and preserve the existing baseline. Never delete the previous pointer first.
 
 The resulting baseline change should be reviewable as a normal source-control change.
 
@@ -458,10 +460,15 @@ Automatic record-if-missing behaviour is excluded from the initial release.
 src/test/resources/spancase/
     customer-support/
         scenario.json
-        baseline.jsonl
+        baseline.json
+        recordings/
+            <recording-id>/
+                manifest.json
+                events.jsonl
+                payloads/       # optional
 ```
 
-The final directory convention may be configurable.
+`baseline.json` points to an immutable recording bundle. Candidate recordings are written under `recordings/<recording-id>/`; the approved baseline pointer changes only through explicit promotion. The final directory convention may be configurable.
 
 ## 5.6 Recording format
 
@@ -469,9 +476,23 @@ Recordings must use a portable, versioned JSONL-based event format.
 
 A recording should contain:
 
-- A manifest describing the scenario and schema version.
+- A manifest describing the scenario, execution, producer, schema version, capture completeness, event count and mandatory event-stream integrity digest.
 - An ordered stream of execution events.
-- Optional external payload files where required.
+- Optional external payload files, referenced relative to the bundle and protected by integrity digests.
+
+Write `events.jsonl` as UTF-8 without a BOM. Terminate each JSON event, including the last, with exactly one LF byte (`0x0A`). An empty stream has zero bytes. Reject malformed encoding, a BOM, raw carriage returns, blank lines and unterminated events.
+
+The manifest must contain `eventCount` and `eventsSha256`. Verify the event count and the lowercase hexadecimal SHA-256 digest of the exact persisted stream bytes, including all LF delimiters. Readers must hash the raw bytes without reserialising JSON or normalising line endings. This detects changes relative to the manifest. External payloads under `payloads/` retain their exact stored bytes for SHA-256 verification.
+
+The manifest is the seal for a complete recording bundle and is written after the event stream and payload files. Readers must reject unsupported major schema versions and unknown required features; they may ignore unknown optional fields within a supported major version. Loading a recording must not silently migrate or mutate it.
+
+Recording integrity, agent execution outcome and contract verification are separate. A fully captured execution that failed can still be a valid candidate; promotion requires a valid, compatible bundle and passing configured contracts. Without configured contracts, promotion still requires an explicit developer action.
+
+Replay validates required payload availability before invoking any model or tool. Omitted or redacted required payloads cause an actionable failure. Comparison may use only categories supported by captured data and must not treat unavailable semantic values as equal.
+
+All SpanCase writers must follow the [ADR-004 publication lock protocol](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock). A mutex within the JVM and an exclusive file lock across processes serialise publication for each scenario. This guarantee requires cooperating writers.
+
+`record` stages, seals and validates the complete bundle in a temporary sibling directory. Hold both locks across the destination check and the atomic directory move on the same filesystem. Any existing entry at `recordings/<recording-id>` causes `RECORDING_ID_COLLISION`. If locking fails, absence cannot be established or atomic publication is unsupported, abort without changing the destination.
 
 Each event should support:
 
@@ -498,6 +519,7 @@ Recordings should be readable and reviewable in Git pull requests.
 Requirements:
 
 - Canonical JSON property ordering.
+- Keep JSONL checkouts at LF and disable Git text conversion for external payloads, including nested JSONL payloads. See the repository's [.gitattributes](.gitattributes) for the default layout.
 - Stable identifiers where practical.
 - Deterministic event serialization.
 - Semantic comparison independent of volatile timestamps.
@@ -912,13 +934,15 @@ Determine:
 
 ### ADR-004: Recording lifecycle and baseline promotion
 
-Determine:
+**Status: Accepted.** See [ADR-004](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md).
 
-- Candidate recording creation.
-- Approved baseline representation.
-- Recording and replay configuration.
-- Baseline promotion workflow.
-- Handling of missing or incompatible recordings.
+The decision establishes:
+
+- Immutable recording bundles with a manifest, JSONL events and optional referenced payloads.
+- Schema compatibility and explicit migration rules.
+- Atomic candidate sealing and baseline-pointer promotion.
+- Replay behavior for incomplete, redacted or incompatible data.
+- Separation of recording integrity, execution outcome and verification status.
 
 ### ADR-005: Framework-neutral integration architecture
 

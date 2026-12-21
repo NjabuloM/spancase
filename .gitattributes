@@ -1,0 +1,5 @@
+# Keep event streams byte-stable across checkouts.
+*.jsonl text eol=lf
+
+# Preserve captured payload bytes, including nested .jsonl payloads.
+**/recordings/*/payloads/** -text !eol
