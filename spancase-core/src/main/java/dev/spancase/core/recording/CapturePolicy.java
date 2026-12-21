@@ -192,25 +192,43 @@ public final class CapturePolicy {
         return ruleIds().contains(id) || id.equals("unsafe-key") ? id : "withheld";
     }
 
+    private static boolean messageField(String path) {
+        return switch (normal(path.substring(path.lastIndexOf('.') + 1))) {
+            case "message", "messages", "history", "messagehistory", "chathistory" -> true;
+            default -> false;
+        };
+    }
+
+    private static Category messageCategory(Payload role) {
+        if (!(role instanceof Scalar scalar && scalar.value() instanceof String label)) return null;
+        // Never turn an unknown role into a permitted one by stripping punctuation.
+        return switch (label.strip().toLowerCase(Locale.ROOT)) {
+            case "tool",
+                    "function",
+                    "toolresult",
+                    "tool_result",
+                    "tool-result",
+                    "toolexecutionresult",
+                    "tool_execution_result",
+                    "tool-execution-result" ->
+                    Category.TOOL_RESULT;
+            case "assistant", "ai" -> Category.MODEL_RESPONSE;
+            case "user", "system" -> Category.MODEL_REQUEST;
+            default -> null;
+        };
+    }
+
     private Payload filterObject(ObjectValue object, String path, boolean writing, int depth) {
+        Payload role = object.fields().get("role");
+        boolean message = role != null || messageField(path);
+        if (message) {
+            Category category = messageCategory(role);
+            if (category == null) return new Redacted("mandatory-v1");
+            if (writing && !enabled.contains(category)) return new Omitted("capture-disabled");
+        }
         var fields = new HashMap<String, Payload>();
         var withheld = new HashSet<String>();
         object.withheld().forEach(id -> withheld.add(trustedReason(id)));
-        // Apply the message category even when the role field itself will be withheld.
-        if (writing
-                && object.fields().get("role") instanceof Scalar role
-                && role.value() instanceof String label) {
-            Category category =
-                    switch (normal(label)) {
-                        case "tool", "function", "toolresult", "toolexecutionresult" ->
-                                Category.TOOL_RESULT;
-                        case "assistant", "ai" -> Category.MODEL_RESPONSE;
-                        case "user", "system" -> Category.MODEL_REQUEST;
-                        default -> null;
-                    };
-            if (category != null && !enabled.contains(category))
-                return new Omitted("capture-disabled");
-        }
         object.fields()
                 .forEach(
                         (key, child) -> {
@@ -232,6 +250,8 @@ public final class CapturePolicy {
                                 fields.put(key, filter(child, field, writing, depth + 1));
                             }
                         });
+        // A scenario rule can also remove the classification evidence during filtering.
+        if (message && !(fields.get("role") instanceof Scalar)) return new Redacted("mandatory-v1");
         return new ObjectValue(fields, withheld);
     }
 

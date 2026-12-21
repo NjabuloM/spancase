@@ -22,8 +22,130 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class RecordingStoreTest {
+    static List<Map<String, Payload>> unusableRoles() {
+        return List.of(
+                Map.of(),
+                Map.of("role", new Redacted("contact")),
+                Map.of("role", new Omitted("metadata")),
+                Map.of("role", new Scalar(null)),
+                Map.of("role", new Scalar(false)),
+                Map.of("role", new Scalar("unknown")),
+                Map.of("role", new Scalar("u!ser")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unusableRoles")
+    void unavailableMessageRoleWithholdsContentBeforeFingerprintingOrStorage(
+            Map<String, Payload> role) throws Exception {
+        var message = new HashMap<>(role);
+        message.put("content", new Scalar("SYNTHETIC-RESULT"));
+        var saved = recordMessage(message);
+        assertEquals(PARTIAL, saved.events().getFirst().payload().availability());
+        assertTrue(saved.requestFingerprints().isEmpty());
+        assertTrue(seal().get("requestFingerprints").isEmpty());
+        assertFalse(Files.exists(bundle().resolve("payloads")));
+        assertFalse(Files.readString(stream()).contains("SYNTHETIC-RESULT"));
+        assertFalse(Files.readString(manifest()).contains("SYNTHETIC-RESULT"));
+    }
+
+    @Test
+    void knownUserMessageRemainsAvailableForComparison() throws Exception {
+        var saved =
+                recordMessage(
+                        Map.of("role", new Scalar("user"), "content", new Scalar("question")));
+        assertEquals(CAPTURED, saved.events().getFirst().payload().availability());
+        assertEquals(Set.of(0L), saved.requestFingerprints().keySet());
+        assertTrue(Files.readString(bundle().resolve("payloads/1.json")).contains("question"));
+    }
+
+    @Test
+    void removingTheRoleOnReadWithholdsTheWholeMessageAndInvalidatesDriftEvidence() {
+        var saved =
+                recordMessage(
+                        Map.of("role", new Scalar("user"), "content", new Scalar("question")));
+        assertFalse(saved.requestFingerprints().isEmpty());
+        var stricter =
+                new CapturePolicy(
+                        Set.of(),
+                        Set.of("messages", "role", "content"),
+                        Map.of(),
+                        Set.of("messages.role"),
+                        Map.of());
+        var loaded = new RecordingStore(root, "demo", stricter).load("one");
+        var request = (ObjectValue) loaded.events().getFirst().payload();
+        var messages = (ArrayValue) request.fields().get("messages");
+        assertEquals(REDACTED, messages.items().getFirst().availability());
+        assertTrue(loaded.requestFingerprints().isEmpty());
+    }
+
+    private Recording recordMessage(Map<String, Payload> fields) {
+        var policy =
+                new CapturePolicy(
+                        Set.of(Category.MODEL_REQUEST),
+                        Set.of("messages", "role", "content"),
+                        Map.of(),
+                        Set.of(),
+                        Map.of());
+        var messages = new ArrayValue(List.of(new ObjectValue(fields, Set.of())));
+        var request = new ObjectValue(Map.of("messages", messages), Set.of());
+        return new RecordingStore(root, "demo", policy)
+                .record(
+                        "one",
+                        "run",
+                        SUCCEEDED,
+                        List.of(event("run", 0, MODEL_REQUEST, request), pair("run").getLast()),
+                        EXTERNAL);
+    }
+
+    @Test
+    void promotionRechecksParentOutcomeEvenWhenStreamIntegrityIsValid() throws Exception {
+        var events = new ArrayList<>(pair("run"));
+        events.add(event("run", 2, TOOL_CALL, new Scalar("args")));
+        events.add(event("run", 3, TOOL_RESULT, new Scalar("result")));
+        var store = store(root);
+        store.record("one", "run", SUCCEEDED, events, INLINE);
+        var lines = Files.readAllLines(stream());
+        lines.set(
+                1,
+                lines.get(1)
+                        .replace("MODEL_RESPONSE", "MODEL_ERROR")
+                        .replace("SUCCEEDED", "FAILED"));
+        reseal(seal(), (String.join("\n", lines) + "\n").getBytes(UTF_8));
+        assertEquals(
+                3,
+                fails(RECORDING_INVALID, () -> store.forPromotion("one", Set.of())).eventNumber());
+    }
+
+    @Test
+    void newerMinorMayExtendReferencesButCannotSupplyCompetingPayloadForms() throws Exception {
+        var store = store(root);
+        var original = store.record("one", "run", SUCCEEDED, pair("run"), EXTERNAL);
+        var data = seal().put("schemaVersion", "1.1.0");
+        String stream = Files.readString(stream());
+        String extended =
+                stream.replace("\"reference\":", "\"displayHint\":\"plain-text\",\"reference\":");
+        reseal(data, extended.getBytes(UTF_8));
+        assertEquals(original, store.load("one"));
+        for (String name :
+                List.of(
+                        "value",
+                        "fields",
+                        "items",
+                        "omitted",
+                        "redacted",
+                        "availability",
+                        "withheld")) {
+            String conflict =
+                    stream.replace("\"reference\":", "\"" + name + "\":null,\"reference\":");
+            reseal(data, conflict.getBytes(UTF_8));
+            assertEquals(1, fails(RECORDING_INVALID, () -> store.load("one")).eventNumber());
+        }
+    }
+
     @Test
     void payloadDiagnosticsReportSafeLocationAndReason() {
         var store = new RecordingStore(root, "demo");

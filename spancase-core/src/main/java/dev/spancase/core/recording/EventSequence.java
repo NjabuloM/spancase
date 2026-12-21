@@ -13,15 +13,29 @@ import java.util.*;
 final class EventSequence {
     private EventSequence() {}
 
-    private record Address(String parent, String operation, String key, Integer position) {
+    private enum Occurrence {
+        SINGLE,
+        STABLE_KEY,
+        POSITIONAL
+    }
+
+    private record Operation(String parent, String name) {}
+
+    private record Address(Operation operation, String key, Integer position) {
         Address(Invocation i) {
-            this(i.parentId(), i.operation(), i.occurrenceKey(), i.position());
+            this(new Operation(i.parentId(), i.operation()), i.occurrenceKey(), i.position());
+        }
+
+        Occurrence policy() {
+            if (key != null) return Occurrence.STABLE_KEY;
+            return position == null ? Occurrence.SINGLE : Occurrence.POSITIONAL;
         }
     }
 
     static void validate(List<ExecutionEvent> events, String executionId, Context context) {
         var ids = new HashSet<String>();
-        var owners = new HashMap<Address, String>();
+        var policies = new HashMap<Operation, Occurrence>();
+        var addresses = new HashSet<Address>();
         var latest = new HashMap<String, ExecutionEvent>();
         var pending = new LinkedHashMap<String, Integer>();
         long previous = -1;
@@ -38,14 +52,17 @@ final class EventSequence {
                 var parent = latest.get(invocation.parentId());
                 if (parent == null
                         || (event.target() instanceof ExecutionEvent.Tool
-                                && !(parent.target() instanceof ExecutionEvent.Model)))
+                                && parent.kind() != Kind.MODEL_RESPONSE))
                     throw location.error(RECORDING_INVALID);
             }
             var address = new Address(invocation);
-            String owner = owners.putIfAbsent(address, invocation.id());
-            if (owner != null && !owner.equals(invocation.id()))
-                throw location.error(RECORDING_INVALID);
             var prior = latest.put(invocation.id(), event);
+            // Outcomes and grouped retries belong to an existing logical occurrence.
+            if (prior == null) {
+                var policy = policies.putIfAbsent(address.operation(), address.policy());
+                if ((policy != null && policy != address.policy()) || !addresses.add(address))
+                    throw location.error(RECORDING_INVALID);
+            }
             if (event.kind() == Kind.FINAL_OUTPUT) {
                 if (prior != null || invocation.attempt() != 0 || index + 1 != events.size())
                     throw location.error(RECORDING_INVALID);

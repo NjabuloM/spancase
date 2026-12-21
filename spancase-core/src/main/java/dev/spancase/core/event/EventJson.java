@@ -224,9 +224,8 @@ public final class EventJson {
                             : null;
             JsonNode payload = node.path("payload");
             if (reference != null) {
-                if (external == null
-                        || payload.size() != 1
-                        || !reference.equals(text(payload, "reference"))) throw invalid();
+                if (external == null || !PayloadJson.matchesReference(payload, reference))
+                    throw invalid();
             } else if (external != null || payload.has("reference")) throw invalid();
             ExecutionEvent event =
                     new ExecutionEvent(
