@@ -37,9 +37,15 @@ Each recording is an immutable directory bundle:
 - Payload references and integrity digests where external payloads are used.
 - Execution outcome, kept distinct from recording integrity and contract verification.
 
-The mandatory `eventsSha256` is computed over the exact persisted bytes of `events.jsonl` after the file is closed: UTF-8 bytes including every newline and the final newline if present. Readers hash raw file bytes without parsing, reserializing or normalizing line endings, then compare the lowercase hexadecimal SHA-256 digest with the manifest. `eventCount` is also required as useful truncation/structure metadata; it does not replace the digest. The manifest itself is not included in this digest. This checksum detects event-stream changes relative to the manifest, but does not authenticate the bundle against an actor who can rewrite both.
+### Event and payload bytes
 
-Payload references must be relative to the recording bundle, remain inside it after path resolution, and include a SHA-256 digest so missing or changed content is detected. Credentials and authentication headers are never payloads. Payload policy/redaction metadata is visible in the manifest without making a redacted field appear replayable.
+Write `events.jsonl` as UTF-8 without a byte order mark (BOM). Each event occupies one line and ends with exactly one LF byte (`0x0A`), including the last event. An empty stream contains zero bytes. Reject invalid UTF-8, a BOM, raw carriage returns, blank lines or a missing final LF with `RECORDING_INVALID`.
+
+After closing the stream, store the lowercase hexadecimal SHA-256 of its exact bytes in `eventsSha256`, including every LF. Store the number of events in `eventCount`. Readers verify both fields and hash the file as stored, without newline conversion or JSON reserialization. The digest detects changes relative to the manifest. Anyone able to rewrite both files could also replace the digest.
+
+External payloads live under `payloads/`. References must be relative to the bundle, resolve within its `payloads/` directory and include a SHA-256 digest of the exact stored payload bytes. Preserve the original line endings of captured text payloads. Credentials and authentication headers are never payloads. Payload policy/redaction metadata is visible in the manifest without making a redacted field appear replayable.
+
+Repositories that commit fixtures need equivalent [Git attributes](../../.gitattributes) for their configured paths. The JSONL rule keeps checkout line endings at LF. The later payload rule disables text conversion even for a payload named `*.jsonl`. The writer enforces encoding and record delimiters independently of Git.
 
 ### Schema compatibility
 
@@ -55,12 +61,22 @@ The manifest version governs the bundle. Events carry their own event-schema ver
 
 ### Candidate creation and validation
 
-A `record` operation writes to a unique temporary sibling directory, never directly to the selected baseline. The writer:
+1. Generate a unique recording ID and stage the bundle in a unique temporary sibling of `recordings/<recording-id>`.
+2. Close the stream and payloads, compute their digests, then write the manifest last. Validate the sealed bundle, including paths, counts, digests, required fields and schema support.
+3. Acquire the scenario publication lock described below. While holding it, check the destination without following symbolic links. Any existing entry, including a dangling link, causes `RECORDING_ID_COLLISION`. Abort if absence cannot be established.
+4. Still holding the lock, publish the entire directory in a single atomic move on the same filesystem. If unavailable, fail with `RECORDING_ATOMIC_MOVE_UNSUPPORTED`. Never copy files into place or remove an existing destination.
 
-1. Creates the temporary bundle and records events/payloads.
-2. Writes and closes the event stream and payloads, then verifies paths, counts, digests, required fields and schema support.
-3. Writes the manifest last as the seal for a complete bundle.
-4. Publishes the temporary directory to `recordings/<recording-id>` with an atomic same-filesystem move using no-overwrite semantics. Generate a unique recording ID; if the destination already exists (including a concurrent collision), fail with `RECORDING_ID_COLLISION`. Never replace or mutate an existing sealed recording. If atomic move is unavailable, fail explicitly; do not silently fall back to a partially visible multi-file write.
+### Publication lock
+
+All SpanCase writers, including `record` and `update`, must follow the same protocol for a scenario. Staging can proceed concurrently. Only the final publication steps need the lock.
+
+1. Serialize threads in the JVM with a mutex keyed by the real path of the scenario's `recordings/` directory.
+2. Under that mutex, acquire an exclusive `FileChannel` lock on `recordings/.spancase-publish.lock`. All processes use the same stable file. Keep it out of bundle discovery and source control. Never delete or replace it on release, since another process may already have it open.
+3. Hold both locks from before inspecting the destination until the atomic move succeeds or fails. Release the file lock, close its channel and release the mutex on every exit path.
+
+If reliable exclusive locking is unavailable or acquisition fails, abort with `PUBLICATION_LOCK_UNAVAILABLE` before touching the destination. The collision guarantee covers cooperating writers. An external process that ignores the lock can still race publication.
+
+### Capture state
 
 Capture state is separate from execution outcome:
 
@@ -94,7 +110,7 @@ Structural validity does not guarantee replayability. The reader checks required
 
 An agent execution failure is not by itself an integrity failure. A failed execution can be promoted only when its configured contracts pass (for example, a scenario intentionally expects a tool failure); otherwise promotion is rejected with the failing verification details. The `baseline.json` pointer records the recording ID and schema version plus the contract-set fingerprint and fresh `PASSED` results used for this promotion. These results remain verification evidence, separate from event provenance and execution outcome. The fingerprint is SHA-256 over the canonical, sorted list of stable contract IDs, their declared configuration, and the evaluator version; results are keyed by contract ID.
 
-`baseline.json` is a small pointer containing the approved recording ID, schema version, contract-set fingerprint, and promotion verification results. Promotion writes a temporary pointer beside it, validates the target bundle, then atomically replaces the pointer. This keeps the prior baseline selected until promotion completes and supports a source-control review of both the new immutable recording and pointer change. Promotion never rewrites the candidate and never occurs implicitly during `record`, `replay`, `verify` or `diff`.
+After validation and contract evaluation, write and close a unique temporary pointer beside `baseline.json`. Under the scenario publication lock, atomically install the first pointer or atomically replace the existing pointer. Require provider support for the operation on that filesystem. If support is unavailable or uncertain, fail with `BASELINE_ATOMIC_MOVE_UNSUPPORTED` and leave the prior selection unchanged. Never delete the old pointer first or fall back to copying. Promotion never rewrites the candidate and never occurs implicitly during `record`, `replay`, `verify` or `diff`.
 
 Missing or incompatible baseline pointers, recordings or payloads fail with actionable diagnostics. Automatic record-if-missing is not supported.
 
@@ -105,6 +121,9 @@ Missing or incompatible baseline pointers, recordings or payloads fail with acti
 | `RECORDING_INCOMPLETE` | Candidate was not sealed or required capture data is missing. |
 | `RECORDING_INVALID` | Structure, path, digest or schema validation failed. |
 | `RECORDING_ID_COLLISION` | A candidate destination already exists; the sealed recording was not replaced. |
+| `PUBLICATION_LOCK_UNAVAILABLE` | The writer cannot obtain reliable exclusive access for publication. |
+| `RECORDING_ATOMIC_MOVE_UNSUPPORTED` | The filesystem cannot publish the candidate directory atomically. |
+| `BASELINE_ATOMIC_MOVE_UNSUPPORTED` | The provider cannot guarantee atomic installation or replacement of the baseline pointer. |
 | `RECORDING_SCHEMA_UNSUPPORTED` | Reader does not support the manifest major version or a required feature. |
 | `RECORDING_PAYLOAD_UNAVAILABLE` | A required payload was omitted, redacted or is missing. |
 | `BASELINE_MISSING` | No approved baseline pointer/target exists. |
@@ -117,8 +136,8 @@ Diagnostics identify scenario/recording and relevant event or payload reference,
 
 ### Positive consequences
 
-- A crash cannot publish a partial directory as a valid candidate or replace the selected baseline.
-- An ID collision cannot overwrite a sealed recording.
+- Readers see only complete published bundles. During promotion they see either the previous pointer or the complete new pointer.
+- Concurrent SpanCase writers cannot overwrite a sealed recording on an ID collision.
 - The mandatory event digest detects changes to persisted event bytes even when event count is unchanged.
 - Baseline promotion is one explicit, reviewable pointer change after candidate validation.
 - Schema readers fail closed on incompatible semantics and do not mutate fixtures during load.
@@ -134,6 +153,10 @@ Diagnostics identify scenario/recording and relevant event or payload reference,
 - Contract re-evaluation during promotion requires configured contract definitions and an evaluator to be available, with all required contract inputs present in the candidate event stream.
 
 ## Alternatives considered
+
+### Check for existence and then move without locking
+
+Rejected. Another writer could create the target between those calls. [Java 21's Files.move](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Files.html#move(java.nio.file.Path,java.nio.file.Path,java.nio.file.CopyOption...)) ignores other move options with `ATOMIC_MOVE` and lets the provider decide what happens to an existing target. A native atomic move that refuses existing targets could also protect against uncoordinated writers, but would require platform-specific support.
 
 ### Write directly to the baseline file
 
@@ -153,4 +176,6 @@ Rejected. The failure may be the expected behavior under test. Recording integri
 
 ## Validation evidence
 
-This is a design decision for the recording/storage implementation stories. The SPAN-2 feasibility spike validates only in-memory interaction capture/substitution; it does not validate multi-file persistence or atomic moves. Those behaviors require implementation-level validation in SPAN-8 and baseline workflow validation in SPAN-13.
+[Java 21's FileLock documentation](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/FileLock.html) explains the JVM scope of file locks and why writers must cooperate. [Git's attribute rules](https://git-scm.com/docs/gitattributes) describe checkout conversion and path-specific overrides.
+
+SPAN-2 covered in-memory interactions only. SPAN-8 must demonstrate collision handling across threads and JVMs and digest stability after checkout. SPAN-13 must demonstrate that failed pointer replacement preserves the previous baseline.

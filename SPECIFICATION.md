@@ -446,6 +446,8 @@ Baseline promotion must never happen implicitly.
 
 A developer must explicitly request an update through the supported Java, JUnit or Maven integration. During `update`, SpanCase re-evaluates every configured contract against the immutable candidate event stream; it does not rely on prior verification status. Every configured contract must return `PASSED`. `NOT_EVALUATED`, `SKIPPED` or `FAILED` blocks promotion. If no contracts are configured, the explicit update action is the approval.
 
+After validating the bundle and evaluating contracts, `update` stages a sibling pointer containing the recording ID, schema version, contract-set fingerprint and fresh passing results. Under the scenario publication lock, it atomically installs or replaces `baseline.json`. If the filesystem provider cannot guarantee the required operation, fail with `BASELINE_ATOMIC_MOVE_UNSUPPORTED` and preserve the existing baseline. Never delete the previous pointer first.
+
 The resulting baseline change should be reviewable as a normal source-control change.
 
 Missing recordings or baselines must produce explicit failures with actionable instructions.
@@ -478,9 +480,9 @@ A recording should contain:
 - An ordered stream of execution events.
 - Optional external payload files, referenced relative to the bundle and protected by integrity digests.
 
-The manifest must contain `eventCount` and `eventsSha256`. `eventsSha256` is SHA-256 over the exact persisted UTF-8 bytes of `events.jsonl`, including line endings and the final newline if present. Readers hash raw bytes without reserialization or newline normalization. The event count is additional metadata and cannot substitute for the digest. This checksum detects event changes relative to the manifest; it is not a signature authenticating the bundle.
+Write `events.jsonl` as UTF-8 without a BOM. Terminate each JSON event, including the last, with exactly one LF byte (`0x0A`). An empty stream has zero bytes. Reject malformed encoding, a BOM, raw carriage returns, blank lines and unterminated events.
 
-Candidate publication must never overwrite an existing `recordings/<recording-id>` directory. A collision fails with `RECORDING_ID_COLLISION`; the existing sealed recording remains unchanged.
+The manifest must contain `eventCount` and `eventsSha256`. Verify the event count and the lowercase hexadecimal SHA-256 digest of the exact persisted stream bytes, including all LF delimiters. Readers must hash the raw bytes without reserialising JSON or normalising line endings. This detects changes relative to the manifest. External payloads under `payloads/` retain their exact stored bytes for SHA-256 verification.
 
 The manifest is the seal for a complete recording bundle and is written after the event stream and payload files. Readers must reject unsupported major schema versions and unknown required features; they may ignore unknown optional fields within a supported major version. Loading a recording must not silently migrate or mutate it.
 
@@ -488,7 +490,9 @@ Recording integrity, agent execution outcome and contract verification are separ
 
 Replay validates required payload availability before invoking any model or tool. Omitted or redacted required payloads cause an actionable failure. Comparison may use only categories supported by captured data and must not treat unavailable semantic values as equal.
 
-Candidate creation writes to a temporary sibling bundle, validates it, seals it with the manifest, then publishes it with an atomic same-filesystem, no-overwrite directory move. If the recording ID already exists or the required atomic move cannot be performed, the operation fails without replacing the existing bundle. Baseline promotion atomically replaces the small `baseline.json` pointer after validating its target and re-evaluating configured contracts. The pointer records the contract-set fingerprint and fresh passing results used for promotion.
+All SpanCase writers must follow the [ADR-004 publication lock protocol](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock). A mutex within the JVM and an exclusive file lock across processes serialise publication for each scenario. This guarantee requires cooperating writers.
+
+`record` stages, seals and validates the complete bundle in a temporary sibling directory. Hold both locks across the destination check and the atomic directory move on the same filesystem. Any existing entry at `recordings/<recording-id>` causes `RECORDING_ID_COLLISION`. If locking fails, absence cannot be established or atomic publication is unsupported, abort without changing the destination.
 
 Each event should support:
 
@@ -515,6 +519,7 @@ Recordings should be readable and reviewable in Git pull requests.
 Requirements:
 
 - Canonical JSON property ordering.
+- Keep JSONL checkouts at LF and disable Git text conversion for external payloads, including nested JSONL payloads. See the repository's [.gitattributes](.gitattributes) for the default layout.
 - Stable identifiers where practical.
 - Deterministic event serialization.
 - Semantic comparison independent of volatile timestamps.

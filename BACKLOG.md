@@ -99,8 +99,10 @@ As a developer, I want recordings to be portable and reviewable so that fixtures
 
 **Acceptance criteria**
 
-- Write each candidate into a temporary sibling directory; include the manifest, JSONL event stream and optional payloads, validate the complete bundle, then atomically publish the directory with no-overwrite semantics. Fail on an existing recording ID or unsupported atomic move.
-- Require a SHA-256 digest of the exact persisted `events.jsonl` bytes and retain event count as additional manifest metadata.
+- Stage the manifest, JSONL stream and optional payloads in a temporary sibling directory. Validate the complete bundle before publishing it in one atomic directory move.
+- Follow the [ADR-004 publication lock protocol](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock). Hold the JVM mutex and exclusive file lock across the destination check and move. Fail safely if locking or atomic publication is unavailable.
+- Demonstrate that concurrent publishers using the same ID, both within one JVM and across JVMs, produce one intact candidate. The losing publisher reports `RECORDING_ID_COLLISION`.
+- Write `events.jsonl` as UTF-8 without a BOM and with one LF after every event, including the last. Validate the encoding, delimiters, event count and SHA-256 of the exact stored bytes. Demonstrate stable event and payload digests across Git checkouts with and without automatic CRLF conversion.
 - Support configured payload capture/redaction and optional external payload references.
 - Reject incomplete recordings from baseline promotion and report missing required payloads.
 - Ensure serialization is stable and errors identify the scenario and event.
@@ -172,6 +174,7 @@ As a Java test author, I want a JUnit extension for scenario setup and reporting
 - Configure scenario, mode, fixture/baseline and interaction strategies through a documented Java API.
 - Produce actionable test failures for missing fixtures, replay mismatches and contract violations.
 - Support record as candidate creation and require an explicit update action for promotion. During update, re-evaluate configured contracts against the immutable candidate events and reject `NOT_EVALUATED`, `SKIPPED` or `FAILED`; when no contracts are configured, require explicit developer approval.
+- Publish `baseline.json` under the same scenario lock. Demonstrate atomic first installation and replacement, and that unsupported replacement leaves the previous pointer unchanged.
 - Ensure missing recordings never trigger automatic record-if-missing behavior.
 
 ## Epic 5: Live verification and behavioral comparison
