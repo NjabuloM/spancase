@@ -1,7 +1,13 @@
 package dev.spancase.core.event;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.core.StreamWriteConstraints;
+import com.fasterxml.jackson.core.exc.StreamConstraintsException;
+import com.fasterxml.jackson.core.util.JsonParserDelegate;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
@@ -13,6 +19,7 @@ import dev.spancase.core.event.ExecutionEvent.Provenance;
 import dev.spancase.core.event.ExecutionEvent.Target;
 import dev.spancase.core.event.ExecutionEvent.Tool;
 import dev.spancase.core.event.ExecutionEvent.Trace;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
@@ -23,8 +30,23 @@ public final class EventJson {
     public static final String CURRENT_VERSION = "1.0.0";
     private static final Pattern VERSION =
             Pattern.compile("(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}");
+    static final int MAX_DEPTH = 128;
+    private static final StreamReadConstraints LIMITS =
+            StreamReadConstraints.builder()
+                    .maxNumberLength(1000)
+                    .maxNameLength(50_000)
+                    .maxStringLength(1_000_000)
+                    .maxNestingDepth(MAX_DEPTH)
+                    .build();
     private static final JsonMapper JSON =
-            JsonMapper.builder()
+            JsonMapper.builder(
+                            JsonFactory.builder()
+                                    .streamReadConstraints(LIMITS)
+                                    .streamWriteConstraints(
+                                            StreamWriteConstraints.builder()
+                                                    .maxNestingDepth(MAX_DEPTH)
+                                                    .build())
+                                    .build())
                     .enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED)
                     .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
                     .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -66,11 +88,41 @@ public final class EventJson {
             case Tool tool -> node.put("toolName", tool.name());
             case null -> {}
         }
-        PayloadJson.write(node.putObject("payload"), event.payload());
-        try {
+        PayloadJson.write(node.putObject("payload"), event.payload(), 2);
+        // Check the tree directly, including metadata, without parsing the encoded JSON again.
+        try (JsonParser tokens = node.traverse()) {
+            while (tokens.nextToken() != null) {
+                checkToken(tokens);
+            }
             return JSON.writeValueAsString(node);
-        } catch (JsonProcessingException ignored) {
+        } catch (StreamConstraintsException ignored) {
+            throw tooLarge();
+        } catch (IOException ignored) {
             throw invalid();
+        }
+    }
+
+    private static void checkToken(JsonParser parser) throws IOException {
+        switch (parser.currentToken()) {
+            case FIELD_NAME -> LIMITS.validateNameLength(parser.currentName().length());
+            case VALUE_STRING -> LIMITS.validateStringLength(parser.getTextLength());
+            case VALUE_NUMBER_INT -> LIMITS.validateIntegerLength(parser.getTextLength());
+            case VALUE_NUMBER_FLOAT -> LIMITS.validateFPLength(parser.getTextLength());
+            default -> {}
+        }
+    }
+
+    // Check the full token before conversion can discard signs, punctuation or trailing zeroes.
+    private static final class LimitedParser extends JsonParserDelegate {
+        LimitedParser(JsonParser parser) {
+            super(parser);
+        }
+
+        @Override
+        public JsonToken nextToken() throws IOException {
+            JsonToken token = super.nextToken();
+            if (token != null) checkToken(this);
+            return token;
         }
     }
 
@@ -91,8 +143,8 @@ public final class EventJson {
     public static ExecutionEvent read(
             String json, String schemaVersion, Set<String> requiredFeatures) {
         checkCompatibility(schemaVersion, requiredFeatures);
-        try {
-            JsonNode node = JSON.readTree(json);
+        try (JsonParser parser = new LimitedParser(JSON.createParser(json))) {
+            JsonNode node = JSON.readTree(parser);
             if (!node.isObject() || node.has("schemaVersion") || node.has("requiredFeatures"))
                 throw invalid();
 
@@ -127,7 +179,9 @@ public final class EventJson {
                             PayloadJson.read(node.path("payload")));
             if (!event.outcome().name().equals(text(node, "outcome"))) throw invalid();
             return event;
-        } catch (JsonProcessingException | RuntimeException ignored) {
+        } catch (StreamConstraintsException ignored) {
+            throw tooLarge();
+        } catch (IOException | RuntimeException ignored) {
             // Parser, enum and date exceptions can contain arbitrary keys or values from the
             // fixture.
             throw invalid();
@@ -156,6 +210,10 @@ public final class EventJson {
     static String text(JsonNode node, String field) {
         if (!node.path(field).isTextual()) throw invalid();
         return node.get(field).textValue();
+    }
+
+    static IllegalArgumentException tooLarge() {
+        return new IllegalArgumentException("RECORDING_INVALID: event exceeds JSON codec limits");
     }
 
     static IllegalArgumentException invalid() {

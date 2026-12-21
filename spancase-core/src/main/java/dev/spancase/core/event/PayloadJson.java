@@ -25,7 +25,13 @@ final class PayloadJson {
 
     private PayloadJson() {}
 
-    static void write(ObjectNode node, Payload payload) {
+    static void write(ObjectNode node, Payload payload, int depth) {
+        // Each retained container adds its fields/items node and a wrapper for each child.
+        if (depth > EventJson.MAX_DEPTH
+                || (depth == EventJson.MAX_DEPTH
+                        && (payload instanceof ArrayValue || payload instanceof ObjectValue))) {
+            throw EventJson.tooLarge();
+        }
         switch (payload) {
             case Omitted omitted -> node.put("omitted", omitted.reason());
             case Redacted redacted -> node.put("redacted", redacted.ruleId());
@@ -40,11 +46,12 @@ final class PayloadJson {
             }
             case ArrayValue array -> {
                 ArrayNode items = node.putArray("items");
-                array.items().forEach(item -> write(items.addObject(), item));
+                array.items().forEach(item -> write(items.addObject(), item, depth + 2));
             }
             case ObjectValue object -> {
                 ObjectNode fields = node.putObject("fields");
-                object.fields().forEach((name, child) -> write(fields.putObject(name), child));
+                object.fields()
+                        .forEach((name, child) -> write(fields.putObject(name), child, depth + 2));
                 if (!object.withheld().isEmpty()) {
                     ArrayNode withheld = node.putArray("withheld");
                     object.withheld().stream().sorted().forEach(withheld::add);

@@ -94,6 +94,9 @@ public record ExecutionEvent(
         if (!validTarget) {
             throw new IllegalArgumentException("Target does not match event kind");
         }
+        if (target instanceof Tool && invocation.parentId() == null) {
+            throw new IllegalArgumentException("Tool events require a parent model invocation");
+        }
     }
 
     public Outcome outcome() {

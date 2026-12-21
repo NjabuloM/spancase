@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class EventJsonTest {
     private static final Invocation TURN = new Invocation("m", null, "turn", "lookup", null, 0);
@@ -92,6 +94,26 @@ class EventJsonTest {
             assertFalse(json.contains("verification"));
             assertEquals(event, read(json));
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Kind.class,
+            names = {"TOOL_CALL", "TOOL_RESULT", "TOOL_ERROR"})
+    void toolEventsRequireAParentAtConstructionAndOnRead(Kind kind) {
+        var orphan = new Invocation("t", null, "find", null, null, 0);
+        var child = new Invocation("t", "m", "find", null, null, 0);
+        var payload = new Omitted("disabled");
+        assertThrows(
+                IllegalArgumentException.class, () -> event(1, orphan, kind, LIVE, TOOL, payload));
+
+        var valid = event(1, child, kind, LIVE, TOOL, payload);
+        String json = EventJson.write(valid);
+        assertEquals(valid, read(json));
+        String missingParent = json.replace("\"parentInvocationId\":\"m\",", "");
+        var error = assertThrows(IllegalArgumentException.class, () -> read(missingParent));
+        assertTrue(error.getMessage().startsWith("RECORDING_INVALID"));
+        assertNull(error.getCause());
     }
 
     @Test
