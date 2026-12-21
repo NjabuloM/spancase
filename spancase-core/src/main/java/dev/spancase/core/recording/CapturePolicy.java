@@ -175,6 +175,10 @@ public final class CapturePolicy {
             case Redacted value -> new Redacted(trustedReason(value.ruleId()));
             case Scalar scalar -> {
                 if (!(scalar.value() instanceof String text)) yield scalar;
+                // A flattened message has no role. Only an explicit field category can classify it.
+                String key = fieldName(path);
+                if (messageField(key) && !embedded.containsKey(key))
+                    yield new Redacted("mandatory-v1");
                 if (OPAQUE_OBJECT.matcher(text).find()) yield new Redacted("mandatory-v1");
                 String rule = blocked(text);
                 yield rule == null ? scalar : new Redacted(rule);
@@ -192,8 +196,12 @@ public final class CapturePolicy {
         return ruleIds().contains(id) || id.equals("unsafe-key") ? id : "withheld";
     }
 
-    private static boolean messageField(String path) {
-        return switch (normal(path.substring(path.lastIndexOf('.') + 1))) {
+    private static String fieldName(String path) {
+        return path.substring(path.lastIndexOf('.') + 1);
+    }
+
+    private static boolean messageField(String key) {
+        return switch (normal(key)) {
             case "message", "messages", "history", "messagehistory", "chathistory" -> true;
             default -> false;
         };
@@ -220,7 +228,7 @@ public final class CapturePolicy {
 
     private Payload filterObject(ObjectValue object, String path, boolean writing, int depth) {
         Payload role = object.fields().get("role");
-        boolean message = role != null || messageField(path);
+        boolean message = role != null || messageField(fieldName(path));
         if (message) {
             Category category = messageCategory(role);
             if (category == null) return new Redacted("mandatory-v1");

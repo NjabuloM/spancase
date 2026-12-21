@@ -75,22 +75,64 @@ class EventSequenceTest {
     }
 
     @Test
+    void positionalOccurrencesMustStartAtZeroAndCannotReverseOrder() {
+        var first = new Invocation("a", null, "turn", null, 1, 0);
+        var second = new Invocation("b", null, "turn", null, 0, 0);
+        reject(turns(first, second), 1);
+    }
+
+    @Test
+    void positionalOccurrencesCannotSkipIndices() {
+        var first = new Invocation("a", null, "turn", null, 0, 0);
+        var second = new Invocation("b", null, "turn", null, 2, 0);
+        reject(turns(first, second), 3);
+    }
+
+    @Test
+    void positionalRetryDoesNotAdvanceOccurrence() {
+        var first = new Invocation("a", null, "turn", null, 0, 0);
+        var retry = new Invocation("a", null, "turn", null, 0, 1);
+        var second = new Invocation("b", null, "turn", null, 1, 0);
+        accept(
+                "retry",
+                List.of(
+                        observation(0, MODEL_REQUEST, first),
+                        observation(1, MODEL_ERROR, first),
+                        observation(2, MODEL_REQUEST, retry),
+                        observation(3, MODEL_RESPONSE, retry),
+                        observation(4, MODEL_REQUEST, second),
+                        observation(5, MODEL_RESPONSE, second)));
+    }
+
+    @Test
+    void positionsRestartForEachParentAndOperation() {
+        var a = new Invocation("a", null, "turn", null, 0, 0);
+        var b = new Invocation("b", null, "other", null, 0, 0);
+        var toolA = new Invocation("ta", "a", "find", null, 0, 0);
+        var toolB = new Invocation("tb", "b", "find", null, 0, 0);
+        accept("positions", turnsWithTools(a, toolA, b, toolB));
+    }
+
+    @Test
     void occurrencePolicyIsScopedToTheParent() {
         var a = new Invocation("a", null, "turn", "first", null, 0);
         var b = new Invocation("b", null, "turn", "second", null, 0);
         var toolA = new Invocation("ta", "a", "find", "lookup", null, 0);
         var toolB = new Invocation("tb", "b", "find", null, 0, 0);
-        accept(
-                "parents",
-                List.of(
-                        observation(0, MODEL_REQUEST, a),
-                        observation(1, MODEL_RESPONSE, a),
-                        observation(2, TOOL_CALL, toolA),
-                        observation(3, TOOL_RESULT, toolA),
-                        observation(4, MODEL_REQUEST, b),
-                        observation(5, MODEL_RESPONSE, b),
-                        observation(6, TOOL_CALL, toolB),
-                        observation(7, TOOL_RESULT, toolB)));
+        accept("parents", turnsWithTools(a, toolA, b, toolB));
+    }
+
+    private static List<ExecutionEvent> turnsWithTools(
+            Invocation a, Invocation toolA, Invocation b, Invocation toolB) {
+        return List.of(
+                observation(0, MODEL_REQUEST, a),
+                observation(1, MODEL_RESPONSE, a),
+                observation(2, TOOL_CALL, toolA),
+                observation(3, TOOL_RESULT, toolA),
+                observation(4, MODEL_REQUEST, b),
+                observation(5, MODEL_RESPONSE, b),
+                observation(6, TOOL_CALL, toolB),
+                observation(7, TOOL_RESULT, toolB));
     }
 
     private static List<ExecutionEvent> turns(Invocation first, Invocation second) {

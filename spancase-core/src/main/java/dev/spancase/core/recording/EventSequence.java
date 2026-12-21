@@ -35,6 +35,7 @@ final class EventSequence {
     static void validate(List<ExecutionEvent> events, String executionId, Context context) {
         var ids = new HashSet<String>();
         var policies = new HashMap<Operation, Occurrence>();
+        var nextPositions = new HashMap<Operation, Integer>();
         var addresses = new HashSet<Address>();
         var latest = new HashMap<String, ExecutionEvent>();
         var pending = new LinkedHashMap<String, Integer>();
@@ -62,6 +63,11 @@ final class EventSequence {
                 var policy = policies.putIfAbsent(address.operation(), address.policy());
                 if ((policy != null && policy != address.policy()) || !addresses.add(address))
                     throw location.error(RECORDING_INVALID);
+                if (address.policy() == Occurrence.POSITIONAL) {
+                    int expected = nextPositions.getOrDefault(address.operation(), 0);
+                    if (address.position() != expected) throw location.error(RECORDING_INVALID);
+                    nextPositions.put(address.operation(), expected + 1);
+                }
             }
             if (event.kind() == Kind.FINAL_OUTPUT) {
                 if (prior != null || invocation.attempt() != 0 || index + 1 != events.size())

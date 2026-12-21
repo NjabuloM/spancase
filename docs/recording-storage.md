@@ -37,6 +37,7 @@ Use a trusted local fixture root. Scenario and recording IDs occupy single porta
 - Supply approved field names explicitly. Use simple labels without dots. Unapproved and sensitive entries leave only a rule ID on the containing object. Redaction paths match suffixes of nested field paths, ignoring array indices. Text rules use Java regular expressions and apply to every copy, including keys. Rule expressions stay out of the manifest.
 - Declare additional embedded categories by field name. The store recognises common history roles, argument fields, results and failures. Adapters must classify custom message shapes, exclude credentials and supply structured values. Withhold any copy that cannot be separated safely. The store conservatively redacts text resembling an encoded JSON object or string array.
 - Include `role` in the approved keys for messages. The store treats objects with a `role` field and objects in `message`, `messages`, `history`, `messageHistory` or `chatHistory` as messages. A missing, withheld, null or unknown role causes the entire message to be withheld. This preserves its position and prevents fingerprinting the incomplete request.
+- Plain text in those message fields is withheld unless the adapter explicitly classifies the field with an embedded category. Only declare a field category if it applies to every text entry. For mixed histories, supply structured messages with roles. Keep the classification when reading to retain the text. JSON nulls retain their positions and remain captured.
 - Reading verifies the stored bytes and reapplies current protections in memory. Keep the approved key set when reading structured data. Capture switches affect new writes only. Stricter rules can remove evidence, and relaxed rules cannot recover withheld data.
 - Inspect every fixture before committing it. Pattern matching can miss unfamiliar credentials or sensitive free text. See [ADR-007](ADR/ADR-007-privacy-and-redaction.md).
 
@@ -57,7 +58,7 @@ Only a complete, permitted model request gets a fingerprint. The initial identit
 
 ## Validation and publication
 
-Each tool call needs a successful model response from its parent before the call begins. For repeated operations under one parent, use distinct stable keys throughout or distinct positions throughout. A single unkeyed operation can have grouped retry attempts. A successful retry can supply the parent response for a tool call.
+Each tool call needs a successful model response from its parent before the call begins. For repeated operations under one parent, use distinct stable keys throughout or consecutive positions starting at zero. Each parent and operation has its own sequence. Grouped retries retain the original address and do not advance the position. A successful retry can supply the parent response for a tool call.
 
 The store validates scenario and execution IDs, event ordering, unique identities, parent links and paired attempts. It writes a temporary sibling, closes the event and payload files, hashes their exact bytes, writes the manifest last and reads the staged bundle back. Both the real-directory JVM mutex and exclusive file lock cover the destination check and atomic move. Keep the shared lock file in place. Cooperating writers are required. See [ADR-004](ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock).
 

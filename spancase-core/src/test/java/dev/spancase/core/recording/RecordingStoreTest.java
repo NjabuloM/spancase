@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class RecordingStoreTest {
@@ -62,6 +63,86 @@ class RecordingStoreTest {
         assertTrue(Files.readString(bundle().resolve("payloads/1.json")).contains("question"));
     }
 
+    @ParameterizedTest
+    @EnumSource(RecordingStore.Storage.class)
+    void scalarHistoryEntryIsWithheldBeforeStorageAndFingerprinting(RecordingStore.Storage storage)
+            throws Exception {
+        var policy =
+                new CapturePolicy(
+                        Set.of(Category.MODEL_REQUEST),
+                        Set.of("messages", "role", "content"),
+                        Map.of(),
+                        Set.of(),
+                        Map.of());
+        var user =
+                new ObjectValue(
+                        Map.of("role", new Scalar("user"), "content", new Scalar("question")),
+                        Set.of());
+        var messages =
+                new ArrayValue(List.of(user, new Scalar("SYNTHETIC-RESULT"), new Scalar(null)));
+        var request = new ObjectValue(Map.of("messages", messages), Set.of());
+        var saved =
+                new RecordingStore(root, "demo", policy)
+                        .record(
+                                "one",
+                                "run",
+                                SUCCEEDED,
+                                List.of(
+                                        event("run", 0, MODEL_REQUEST, request),
+                                        pair("run").getLast()),
+                                storage);
+
+        var retained = (ObjectValue) saved.events().getFirst().payload();
+        var items = ((ArrayValue) retained.fields().get("messages")).items();
+        assertEquals(user, items.get(0));
+        assertEquals(REDACTED, items.get(1).availability());
+        assertEquals(new Scalar(null), items.get(2));
+        assertEquals(PARTIAL, retained.availability());
+        assertTrue(saved.requestFingerprints().isEmpty());
+        assertTrue(seal().get("requestFingerprints").isEmpty());
+        assertFalse(Files.exists(bundle().resolve("payloads")));
+        assertFalse(Files.readString(stream()).contains("SYNTHETIC-RESULT"));
+        assertFalse(Files.readString(manifest()).contains("SYNTHETIC-RESULT"));
+    }
+
+    @Test
+    void scalarHistoryRequiresExplicitClassificationEvenOnRead() {
+        var keys = Set.of("chatHistory", "text");
+        var classified =
+                new CapturePolicy(
+                        Set.of(Category.MODEL_REQUEST, Category.TOOL_RESULT),
+                        keys,
+                        Map.of("chatHistory", Category.TOOL_RESULT),
+                        Set.of(),
+                        Map.of());
+        var history = new ArrayValue(List.of(new Scalar("permitted result")));
+        var request =
+                new ObjectValue(
+                        Map.of("chatHistory", history, "text", new Scalar("ordinary text")),
+                        Set.of());
+        var saved =
+                new RecordingStore(root, "demo", classified)
+                        .record(
+                                "one",
+                                "run",
+                                SUCCEEDED,
+                                List.of(
+                                        event("run", 0, MODEL_REQUEST, request),
+                                        pair("run").getLast()),
+                                EXTERNAL);
+        assertEquals(request, saved.events().getFirst().payload());
+        assertEquals(Set.of(0L), saved.requestFingerprints().keySet());
+
+        var unclassified = new CapturePolicy(Set.of(), keys, Map.of(), Set.of(), Map.of());
+        var loaded = new RecordingStore(root, "demo", unclassified).load("one");
+        var fields = ((ObjectValue) loaded.events().getFirst().payload()).fields();
+        assertEquals(new Scalar("ordinary text"), fields.get("text"));
+        assertEquals(
+                REDACTED,
+                ((ArrayValue) fields.get("chatHistory")).items().getFirst().availability());
+        assertTrue(loaded.requestFingerprints().isEmpty());
+    }
+
     @Test
     void removingTheRoleOnReadWithholdsTheWholeMessageAndInvalidatesDriftEvidence() {
         var saved =
@@ -99,6 +180,18 @@ class RecordingStoreTest {
                         SUCCEEDED,
                         List.of(event("run", 0, MODEL_REQUEST, request), pair("run").getLast()),
                         EXTERNAL);
+    }
+
+    @Test
+    void promotionRejectsANonzeroFirstPositionEvenWithAnUpdatedDigest() throws Exception {
+        var store = store(root);
+        store.record("one", "run", SUCCEEDED, pair("run"), INLINE);
+        var modified =
+                Files.readString(stream()).replace("\"attempt\":0", "\"attempt\":0,\"position\":1");
+        reseal(seal(), modified.getBytes(UTF_8));
+        assertEquals(
+                1,
+                fails(RECORDING_INVALID, () -> store.forPromotion("one", Set.of())).eventNumber());
     }
 
     @Test
