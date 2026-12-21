@@ -919,9 +919,9 @@ The following ADRs govern the architectural decisions planned for Milestone 0. T
 
 ### ADR-001: Execution event model and recording format
 
-**Status: Proposed.** See [ADR-001](docs/ADR/ADR-001-execution-event-model.md).
+**Status: Accepted.** See [ADR-001](docs/ADR/ADR-001-execution-event-model.md).
 
-The proposal defines the event kinds, invocation relationships, payload availability, canonical JSON and compatibility rules. [ADR-004](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md) governs the recording lifecycle.
+The decision defines the event kinds, invocation relationships, payload availability, canonical JSON and compatibility rules. [ADR-004](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md) governs the recording lifecycle.
 
 ### ADR-002: Request identity, matching and drift policies
 

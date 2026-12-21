@@ -2,6 +2,7 @@ package dev.spancase.core.event;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.StreamReadFeature;
@@ -107,8 +108,23 @@ public final class EventJson {
             case FIELD_NAME -> LIMITS.validateNameLength(parser.currentName().length());
             case VALUE_STRING -> LIMITS.validateStringLength(parser.getTextLength());
             case VALUE_NUMBER_INT -> LIMITS.validateIntegerLength(parser.getTextLength());
-            case VALUE_NUMBER_FLOAT -> LIMITS.validateFPLength(parser.getTextLength());
+            case VALUE_NUMBER_FLOAT -> {
+                LIMITS.validateFPLength(parser.getTextLength());
+                if (!hasSupportedScale(parser)) {
+                    throw new StreamConstraintsException("Unsupported decimal scale");
+                }
+            }
             default -> {}
+        }
+    }
+
+    private static boolean hasSupportedScale(JsonParser parser) throws IOException {
+        try {
+            // At the minimum scale, readability can depend on the significand length.
+            return parser.getDecimalValue().stripTrailingZeros().scale() != Integer.MIN_VALUE;
+        } catch (JsonProcessingException | NumberFormatException | ArithmeticException ignored) {
+            // A valid numeric token can exceed the parser's range before we can inspect its scale.
+            return false;
         }
     }
 

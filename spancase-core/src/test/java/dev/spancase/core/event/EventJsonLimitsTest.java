@@ -30,10 +30,21 @@ class EventJsonLimitsTest {
     }
 
     @Test
-    void shortScientificNotationStillNeedsAReadableExponent() {
+    void decimalScaleLimitsApplyAfterNormalisation() {
         roundTrip(new Scalar(new BigDecimal(BigInteger.ONE, -Integer.MAX_VALUE)));
-        var huge = new Scalar(new BigDecimal(BigInteger.ONE, Integer.MIN_VALUE));
-        roundTrip(huge);
+        roundTrip(new Scalar(new BigDecimal(BigInteger.ONE, Integer.MAX_VALUE)));
+        rejectBoth(
+                new Scalar(new BigDecimal(BigInteger.ONE, Integer.MIN_VALUE)),
+                "{\"value\":1E+2147483648}");
+        rejectRead("{\"value\":10E+2147483647}");
+    }
+
+    @Test
+    void extremeScaleWithLongSignificandIsRejectedBeforeWriting() {
+        var digits = new BigInteger("7".repeat(487));
+        roundTrip(new Scalar(new BigDecimal(digits, Integer.MIN_VALUE + 1)));
+        var unsupported = new BigDecimal(digits, Integer.MIN_VALUE);
+        rejectBoth(new Scalar(unsupported), "{\"value\":" + unsupported + "}");
     }
 
     @Test

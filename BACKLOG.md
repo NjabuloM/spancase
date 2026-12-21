@@ -115,6 +115,8 @@ As a developer, I want recordings to be portable and reviewable so that fixtures
 - Reject incomplete recordings from baseline promotion and report missing required payloads.
 - Ensure serialization is stable and errors identify the scenario and event.
 
+**Implementation note.** Consider a recording exception with structured error codes so callers can distinguish malformed data, exceeded limits and unsupported schemas without parsing diagnostic text.
+
 ## Epic 3: Record and replay agent behavior
 
 ### SPAN-9 — Capture LangChain4j model and tool interactions

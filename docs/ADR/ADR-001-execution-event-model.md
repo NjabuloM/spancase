@@ -1,6 +1,6 @@
 # ADR-001: Execution event model and recording format
 
-**Status:** Proposed for review
+**Status:** Accepted
 
 **Date:** 2026-12-21
 
@@ -70,11 +70,14 @@ The version 1 writer and reader apply the same inclusive limits to metadata and 
 | JSON component | Maximum | Counting rule |
 |---|---:|---|
 | Number | 1,000 | Characters in the complete token, including sign, decimal point and exponent |
+| Absolute decimal scale | 2,147,483,647 | Magnitude of the `BigDecimal` scale after stripping trailing zeroes |
 | Property name | 50,000 | UTF-16 code units after JSON unescaping |
 | String value | 1,000,000 | UTF-16 code units after JSON unescaping |
 | Nesting depth | 128 | Open objects and arrays, counting the event object as depth 1 and including payload wrappers |
 
-The reader checks numeric tokens before normalisation. The writer checks their canonical form. Both reject oversized data with `RECORDING_INVALID: event exceeds JSON codec limits` and suppress the offending key or value. The writer bounds recursion while building the tree so deeply nested payloads fail before serialisation.
+The reader checks numeric token length before normalisation. The writer checks the canonical form. Both exclude the normalised scale `Integer.MIN_VALUE` because the parser can reject such values depending on the number of significant digits, even within the token limit.
+
+Both reject unsupported sizes and scales with `RECORDING_INVALID: event exceeds JSON codec limits` and suppress the offending key or value. The writer bounds recursion while building the tree so deeply nested payloads fail before serialisation.
 
 ## Alternatives considered
 
@@ -94,4 +97,4 @@ The codec reads a single event under the supplied manifest version. It never rew
 
 [EventJsonTest](../../spancase-core/src/test/java/dev/spancase/core/event/EventJsonTest.java) pins canonical JSON, exercises retries and partial payloads, and checks schema compatibility. It verifies that all three tool event kinds require a parent during construction and decoding.
 
-[EventJsonLimitsTest](../../spancase-core/src/test/java/dev/spancase/core/event/EventJsonLimitsTest.java) checks round-trip equality and canonical stability at the four limits, rejection above them and safe handling of a payload nested 10,000 levels deep.
+[EventJsonLimitsTest](../../spancase-core/src/test/java/dev/spancase/core/event/EventJsonLimitsTest.java) checks round-trip equality and canonical stability at the limits, rejection beyond them and safe handling of a payload nested 10,000 levels deep. A 487-digit significand round-trips at scale `Integer.MIN_VALUE + 1` and is rejected at `Integer.MIN_VALUE`.
