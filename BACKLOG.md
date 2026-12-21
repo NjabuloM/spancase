@@ -70,15 +70,17 @@ As a developer, I want to understand how redaction affects recording and replay 
 
 ### SPAN-6 — Create the Maven module skeleton
 
+**Status: Complete.** See the [build instructions](README.md#build) and [parent POM](pom.xml).
+
 As a Java developer, I want the project to build as the planned modules so that core and adapters can evolve independently.
 
 **Depends on:** SPAN-1, SPAN-2
 
 **Acceptance criteria**
 
-- Create a Maven parent and `spancase-core`, `spancase-langchain4j`, and `spancase-junit-jupiter` modules.
-- Set Java 21 as the minimum and keep framework dependencies out of core.
-- Establish license, formatting, and CI build conventions.
+- [x] Create a Maven parent and `spancase-core`, `spancase-langchain4j`, and `spancase-junit-jupiter` modules.
+- [x] Set Java 21 as the minimum and keep framework dependencies out of core.
+- [x] Establish license, formatting, and CI build conventions.
 
 ### SPAN-7 — Implement the versioned execution event model
 

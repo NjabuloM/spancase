@@ -1,3 +1,11 @@
+/mvnw text eol=lf
+/mvnw.cmd text eol=crlf
+/.mvn/wrapper/maven-wrapper.properties text eol=lf
+/.github/workflows/*.yml text eol=lf
+/pom.xml text eol=lf
+/spancase-*/pom.xml text eol=lf
+/spancase-*/src/**/java/**/*.java text eol=lf
+
 # Keep event streams byte-stable across checkouts.
 *.jsonl text eol=lf
 
