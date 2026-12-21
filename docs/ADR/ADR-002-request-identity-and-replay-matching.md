@@ -37,7 +37,8 @@ Assign the logical address when the interaction begins and retain it through com
 ### Model calls and retries
 
 - Match a model interaction by its full logical address. Do not use a request fingerprint, provider request ID, tool-call ID, timestamp or event sequence as identity.
-- After selecting the interaction, canonicalize and compare the current request with the recorded request. Apply the configured model drift policy (`IGNORE`, `WARN`, or `FAIL`; default `WARN`) independently of selection.
+- Check [matching compatibility](ADR-007-privacy-and-redaction.md#matching-compatibility) before comparing fingerprints. If rule identifiers differ or are missing, recompute both under the same current rules when complete permitted inputs exist. Disregard any stored fingerprint whose required inputs are now withheld.
+- After selecting the interaction, apply the drift policy to the permitted request data under [ADR-007](ADR-007-privacy-and-redaction.md). `IGNORE` skips comparison. For a difference or unavailable comparison, `WARN` (default) reports and continues, while `FAIL` stops before substitution.
 - Capture and replay semantics apply at the SpanCase interception boundary. Provider-internal retries below that boundary are opaque: record the final response, or the final exception if the boundary call fails. Do not claim to record or replay hidden provider attempts. A future provider-specific integration may expose them as additional diagnostics.
 - Every model call crossing the boundary is a new logical interaction by default, including a call made by application retry code. An application may explicitly mark calls as attempts in one retry group by reusing the same logical address and assigning an increasing attempt index. Do not infer retry grouping from equal requests, timing, or adjacency.
 - For an explicitly grouped retry, record the outcome of each boundary attempt (response or exception) under the one logical interaction. Replay consumes the recorded attempt outcomes in order within that group: it reproduces the failed attempt so the caller's retry logic runs, then supplies the subsequent recorded outcome. Each attempt outcome is consumed at most once. A request for an unrecorded attempt fails; attempts are not treated as additional logical interactions.
@@ -47,6 +48,7 @@ Assign the logical address when the interaction begins and retain it through com
 
 - Address a tool invocation by its parent model interaction plus a stable tool-operation key and, where necessary, a stable occurrence key within that model response.
 - After selecting by address, require the tool name and canonicalized arguments to match. A material name or argument difference is a mismatch; only explicitly configured normalization may remove known volatile values.
+- If required tool data is omitted, redacted or `PARTIAL`, fail with `RECORDING_PAYLOAD_UNAVAILABLE` before normalisation or consumption. A redaction marker can never establish equality.
 - Tool retries follow the same boundary rule: retries hidden inside a tool implementation are opaque and only the final result/exception is observed; an additional tool execution crossing the SpanCase boundary is a new logical interaction unless the caller explicitly groups it as another attempt. Explicitly grouped tool attempts record and replay each result/exception in attempt order.
 - Framework/provider tool-call IDs are opaque correlation metadata, not logical identity. Do not fail solely because an ID differs when the logical address is unique and name/arguments match.
 - Preserve the recorded framework ID when replaying the recorded assistant response and constructing its tool-result message. If an adapter must substitute a different runtime ID, maintain an explicit per-response mapping from that ID to the logical tool invocation. Fail if mapping by address, name and arguments is ambiguous or inconsistent; never guess from event order alone.
@@ -76,8 +78,9 @@ Failures and drift reports use stable codes and include the scenario, logical ad
 | `REPLAY_UNCONSUMED_INTERACTION` | Replay completed with a recorded interaction that was never requested. |
 | `REPLAY_UNCONSUMED_ATTEMPT` | Replay completed before consuming all outcomes recorded for an explicit retry group. |
 | `MODEL_REQUEST_DRIFT` | The addressed model interaction matched, but its canonical request changed. This is governed by the configured drift policy. |
+| `MODEL_REQUEST_DRIFT_UNAVAILABLE` | The addressed model interaction matched but lacks comparable request evidence. |
 
-Diagnostics must not include sensitive payload content by default; they may identify the differing field and show redacted or hashed values according to payload policy.
+Diagnostics may identify a safe field path and the reason for a difference. Exclude sensitive values and hashes of withheld data as required by ADR-007.
 
 ## Consequences
 
