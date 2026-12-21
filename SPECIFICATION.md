@@ -502,7 +502,7 @@ All SpanCase writers must follow the [ADR-004 publication lock protocol](docs/AD
 
 Each event should support:
 
-- Schema version.
+- Schema version inherited from the manifest.
 - Scenario identifier.
 - Execution identifier.
 - Event identifier.
@@ -919,14 +919,9 @@ The following ADRs govern the architectural decisions planned for Milestone 0. T
 
 ### ADR-001: Execution event model and recording format
 
-Determine:
+**Status: Proposed.** See [ADR-001](docs/ADR/ADR-001-execution-event-model.md).
 
-- Event types and relationships.
-- Logical invocation identity.
-- Recording lifecycle.
-- Schema versioning.
-- Canonical serialization.
-- Source-control-friendly representation.
+The proposal defines the event kinds, invocation relationships, payload availability, canonical JSON and compatibility rules. [ADR-004](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md) governs the recording lifecycle.
 
 ### ADR-002: Request identity, matching and drift policies
 

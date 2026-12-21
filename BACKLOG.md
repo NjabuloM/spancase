@@ -84,17 +84,19 @@ As a Java developer, I want the project to build as the planned modules so that 
 
 ### SPAN-7 — Implement the versioned execution event model
 
+**Status: Complete.** See the [event format](docs/ADR/ADR-001-execution-event-model.md) and [codec tests](spancase-core/src/test/java/dev/spancase/core/event/EventJsonTest.java).
+
 As an adapter author, I want framework-neutral event types so that recorded executions have consistent semantics.
 
 **Depends on:** SPAN-3, SPAN-4, SPAN-5
 
 **Acceptance criteria**
 
-- Represent scenario/execution IDs, stable event IDs, sequence, logical and parent invocation IDs, event kind, operation, outcome and provenance.
-- Represent model requests/responses, tool calls/results/errors, timing and optional trace/span IDs.
-- Keep provenance separate from contract verification status.
-- Derive `PARTIAL` recursively from child availability and withheld map entries as defined in [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md#availability). Preserve captured JSON nulls and array positions.
-- Define canonical JSON serialization and schema compatibility behavior.
+- [x] Represent scenario/execution IDs, stable event IDs, sequence, logical and parent invocation IDs, event kind, operation, outcome and provenance.
+- [x] Represent model requests/responses, tool calls/results/errors, timing and optional trace/span IDs.
+- [x] Keep provenance separate from contract verification status.
+- [x] Derive `PARTIAL` recursively from child availability and withheld map entries as defined in [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md#availability). Preserve captured JSON nulls and array positions.
+- [x] Define canonical JSON serialization and schema compatibility behavior.
 
 ### SPAN-8 — Implement recording storage and validation
 

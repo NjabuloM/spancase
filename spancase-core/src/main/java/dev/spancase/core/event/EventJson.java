@@ -1,0 +1,165 @@
+package dev.spancase.core.event;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.spancase.core.event.ExecutionEvent.Kind;
+import dev.spancase.core.event.ExecutionEvent.Model;
+import dev.spancase.core.event.ExecutionEvent.Provenance;
+import dev.spancase.core.event.ExecutionEvent.Target;
+import dev.spancase.core.event.ExecutionEvent.Tool;
+import dev.spancase.core.event.ExecutionEvent.Trace;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** Canonical JSON for a single event. The bundle owns the schema version and JSONL framing. */
+public final class EventJson {
+    public static final String CURRENT_VERSION = "1.0.0";
+    private static final Pattern VERSION =
+            Pattern.compile("(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}");
+    private static final JsonMapper JSON =
+            JsonMapper.builder()
+                    .enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED)
+                    .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                    .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                    .build();
+
+    private EventJson() {}
+
+    public static String write(ExecutionEvent event) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put("scenarioId", event.scenarioId());
+        node.put("executionId", event.executionId());
+        node.put("eventId", event.eventId());
+        node.put("sequence", event.sequence());
+        node.put("kind", event.kind().name());
+        node.put("outcome", event.outcome().name());
+        node.put("provenance", event.provenance().name());
+        node.put("timestamp", event.timestamp().toString());
+        if (event.duration() != null) node.put("duration", event.duration().toString());
+        if (event.trace() != null) {
+            node.put("traceId", event.trace().traceId());
+            if (event.trace().spanId() != null) node.put("spanId", event.trace().spanId());
+        }
+
+        Invocation invocation = event.invocation();
+        node.put("invocationId", invocation.id());
+        node.put("operation", invocation.operation());
+        node.put("attempt", invocation.attempt());
+        if (invocation.parentId() != null) node.put("parentInvocationId", invocation.parentId());
+        if (invocation.occurrenceKey() != null)
+            node.put("occurrenceKey", invocation.occurrenceKey());
+        if (invocation.position() != null) node.put("position", invocation.position());
+
+        switch (event.target()) {
+            case Model model -> {
+                if (model.provider() != null) node.put("provider", model.provider());
+                if (model.name() != null) node.put("model", model.name());
+            }
+            case Tool tool -> node.put("toolName", tool.name());
+            case null -> {}
+        }
+        PayloadJson.write(node.putObject("payload"), event.payload());
+        try {
+            return JSON.writeValueAsString(node);
+        } catch (JsonProcessingException ignored) {
+            throw invalid();
+        }
+    }
+
+    /** Check the manifest before interpreting the event. Version 1.0 has no required extensions. */
+    public static void checkCompatibility(String schemaVersion, Set<String> requiredFeatures) {
+        if (schemaVersion == null
+                || !VERSION.matcher(schemaVersion).matches()
+                || requiredFeatures == null) {
+            throw new IllegalArgumentException(
+                    "RECORDING_INVALID: expected MAJOR.MINOR.PATCH and required features");
+        }
+        if (!schemaVersion.startsWith("1.") || !requiredFeatures.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "RECORDING_SCHEMA_UNSUPPORTED: expected major 1 with no required extensions");
+        }
+    }
+
+    public static ExecutionEvent read(
+            String json, String schemaVersion, Set<String> requiredFeatures) {
+        checkCompatibility(schemaVersion, requiredFeatures);
+        try {
+            JsonNode node = JSON.readTree(json);
+            if (!node.isObject() || node.has("schemaVersion") || node.has("requiredFeatures"))
+                throw invalid();
+
+            Invocation invocation =
+                    new Invocation(
+                            text(node, "invocationId"),
+                            optional(node, "parentInvocationId"),
+                            text(node, "operation"),
+                            optional(node, "occurrenceKey"),
+                            node.has("position")
+                                    ? Math.toIntExact(integer(node, "position"))
+                                    : null,
+                            Math.toIntExact(integer(node, "attempt")));
+            Kind kind = Kind.valueOf(text(node, "kind"));
+            Trace trace =
+                    node.has("traceId") || node.has("spanId")
+                            ? new Trace(text(node, "traceId"), optional(node, "spanId"))
+                            : null;
+            ExecutionEvent event =
+                    new ExecutionEvent(
+                            text(node, "scenarioId"),
+                            text(node, "executionId"),
+                            text(node, "eventId"),
+                            integer(node, "sequence"),
+                            invocation,
+                            kind,
+                            Provenance.valueOf(text(node, "provenance")),
+                            target(node, kind),
+                            Instant.parse(text(node, "timestamp")),
+                            node.has("duration") ? Duration.parse(text(node, "duration")) : null,
+                            trace,
+                            PayloadJson.read(node.path("payload")));
+            if (!event.outcome().name().equals(text(node, "outcome"))) throw invalid();
+            return event;
+        } catch (JsonProcessingException | RuntimeException ignored) {
+            // Parser, enum and date exceptions can contain arbitrary keys or values from the
+            // fixture.
+            throw invalid();
+        }
+    }
+
+    private static Target target(JsonNode node, Kind kind) {
+        if (node.has("toolName")) {
+            if (node.has("model") || node.has("provider")) throw invalid();
+            return new Tool(text(node, "toolName"));
+        }
+        if (kind == Kind.FINAL_OUTPUT && !node.has("model") && !node.has("provider")) return null;
+        return new Model(optional(node, "provider"), optional(node, "model"));
+    }
+
+    private static long integer(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (!value.isIntegralNumber() || !value.canConvertToLong()) throw invalid();
+        return value.longValue();
+    }
+
+    private static String optional(JsonNode node, String field) {
+        return node.has(field) ? text(node, field) : null;
+    }
+
+    static String text(JsonNode node, String field) {
+        if (!node.path(field).isTextual()) throw invalid();
+        return node.get(field).textValue();
+    }
+
+    static IllegalArgumentException invalid() {
+        return new IllegalArgumentException(
+                "RECORDING_INVALID: check event structure, metadata and payload");
+    }
+}
