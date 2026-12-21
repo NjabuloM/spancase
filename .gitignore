@@ -1,2 +1,6 @@
+# Maven build output
+/target/
+/spancase-*/target/
+
 # Local coordination file shared by SpanCase publishers.
 **/recordings/.spancase-publish.lock
