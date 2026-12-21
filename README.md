@@ -27,7 +27,7 @@ The [parent POM](pom.xml) manages versions for the `dev.spancase` modules. Each 
 | [spancase-langchain4j](spancase-langchain4j/pom.xml) | LangChain4j model and tool interception |
 | [spancase-junit-jupiter](spancase-junit-jupiter/pom.xml) | JUnit 5 scenario lifecycle and reporting |
 
-Keep framework types out of core. Maven Enforcer checks its dependency tree for integration modules, LangChain4j, Spring, OpenTelemetry and JUnit. Core may use JUnit in test scope.
+Keep framework types out of core. Maven Enforcer checks direct and transitive dependencies for integration modules, LangChain4j, Spring, OpenTelemetry and JUnit. Core allows JUnit 5 only in test scope and bans the legacy `junit:junit` dependency in all scopes.
 
 ## Licence
 

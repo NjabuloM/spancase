@@ -34,6 +34,7 @@
                                         <exclude>org.springframework*</exclude>
                                         <exclude>io.opentelemetry*</exclude>
                                         <exclude>org.junit*</exclude>
+                                        <exclude>junit:junit</exclude>
                                     </excludes>
                                     <includes>
                                         <include>org.junit*:*:*:*:test</include>
