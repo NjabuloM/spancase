@@ -247,7 +247,7 @@ Initial capture targets:
 - Relevant timing information.
 - Associated trace and span identifiers, where available.
 
-Recording must support configurable payload capture and redaction.
+Recording defaults to metadata only. Section 9 defines how to opt into payload capture for replay and comparison.
 
 Recorded events must identify their provenance, distinguishing live interactions from replayed or stubbed interactions.
 
@@ -282,7 +282,7 @@ Model interactions should be matched using a stable logical invocation identity,
 
 Provider-generated request IDs and model-generated tool-call IDs must not be the sole source of logical identity.
 
-The original model request must also be represented by a canonical request fingerprint.
+Compute a canonical model request fingerprint only when all required inputs survive capture and redaction. If evidence is missing, record the reason the fingerprint is unavailable.
 
 The fingerprint should consider relevant request properties, including:
 
@@ -294,17 +294,15 @@ The fingerprint should consider relevant request properties, including:
 
 Volatile or explicitly excluded fields may be normalised through configurable rules.
 
-During replay, a matching logical invocation should retrieve its recorded response even when the current request differs.
-
-The difference must be reported as model-request drift.
+Once the logical invocation matches, apply the drift policy before returning a recorded response. Distinguish observed differences (`MODEL_REQUEST_DRIFT`) from insufficient evidence (`MODEL_REQUEST_DRIFT_UNAVAILABLE`).
 
 ### Model drift policies
 
-| Policy | Behaviour |
-|---|---|
-| `IGNORE` | Do not evaluate request differences. |
-| `WARN` | Report request drift without failing replay. |
-| `FAIL` | Treat request drift as a replay failure. |
+| Policy | Comparable requests | Comparison unavailable |
+|---|---|---|
+| `IGNORE` | Skip the check. | Skip the check. |
+| `WARN` | Report differences and continue. | Warn and continue. |
+| `FAIL` | Fail on a difference. | Fail before substitution. |
 
 Default policy: `WARN`.
 
@@ -321,6 +319,8 @@ The default matching criteria are:
 3. Canonicalised tool arguments.
 
 A materially changed tool invocation must be reported as a mismatch.
+
+If a required name or argument is unavailable on either side, fail with `RECORDING_PAYLOAD_UNAVAILABLE`. Redacted values cannot establish a match. Model drift policies never relax tool matching or response reconstruction requirements.
 
 Developers may configure normalisation rules for known volatile values, such as generated timestamps or request identifiers.
 
@@ -509,6 +509,7 @@ Each event should support:
 - Operation name.
 - Model or tool metadata.
 - Request and response payload references.
+- Availability of payloads and their fields (`CAPTURED`, `REDACTED` or `OMITTED`) and safe reasons for unavailable values.
 - Execution outcome.
 - Provenance.
 
@@ -722,9 +723,17 @@ SpanCase must:
 9. Fail explicitly when replay requires payloads that were not captured.
 10. Never silently execute live tools as a fallback for missing replay interactions.
 
-Payload capture must be configurable and clearly disclosed to developers.
+## 9.1 Capture and redaction
 
-A recording with incomplete or redacted payloads may not be suitable for deterministic replay. SpanCase must report this limitation explicitly.
+By default, retain safe execution metadata only. Allow each scenario to opt into model requests, responses, tool arguments, results, structured failures and final outputs independently. Disclose enabled categories and replay limitations before execution. Use synthetic inputs for shareable fixtures.
+
+Select permitted data in memory, exclude credentials and authentication headers, then apply mandatory secret detection and scenario rules to every copy, including nested message history. Only then may SpanCase canonicalise permitted inputs, fingerprint complete requests and write sanitised data, including temporary files. Bundle integrity digests cover the final stored bytes. A policy error aborts capture with `CAPTURE_POLICY_ERROR` and prevents publication.
+
+## 9.2 Using protected recordings
+
+Apply the [ADR-007 availability rules](docs/ADR/ADR-007-privacy-and-redaction.md#availability) before replay. Never substitute redaction markers or fill gaps through live calls. When evidence is unavailable, report affected diff categories as unavailable. A contract that requires withheld recording data returns `NOT_EVALUATED` and blocks promotion.
+
+Restrict diagnostics, JUnit reports and telemetry to safe identifiers, reason codes and corrective guidance. Never expose suppressed values, their hashes or raw exception text. Redaction can miss unfamiliar secrets and personal or business data. Review all recording files and external payloads before committing them.
 
 The framework does not claim to provide complete isolation of arbitrary network, filesystem or operating-system side effects.
 
@@ -952,6 +961,12 @@ Determine:
 - LangChain4j adapter responsibilities.
 - Spring AI compatibility requirements.
 - Separation of testing semantics from framework-specific APIs.
+
+### ADR-007: Privacy and redaction
+
+**Status: Accepted.** See [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md).
+
+The decision defines capture defaults, the order of redaction and fingerprinting, safe diagnostics and the evidence required for matching, replay, comparison and promotion.
 
 Each ADR must document the problem, alternatives considered, decision, consequences and validation evidence.
 

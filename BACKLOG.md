@@ -55,14 +55,16 @@ As a maintainer, I want an explicit recording lifecycle so that partial writes a
 
 ### SPAN-5 — Specify privacy and redaction semantics
 
+**Status: Complete.** See [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md).
+
 As a developer, I want to understand how redaction affects recording and replay so that sensitive data is not accidentally persisted and fixtures remain usable.
 
 **Acceptance criteria**
 
-- Define the order of capture, redaction, fingerprinting, persistence and comparison.
-- Define how redacted or omitted fields affect matching and which replay operations become unavailable.
-- Define safe defaults for payload capture and common secret handling, including failure/reporting behavior.
-- Document that redaction rules cannot guarantee discovery of every sensitive value.
+- [x] Define the order of capture, redaction, fingerprinting, persistence and comparison.
+- [x] Define how redacted or omitted fields affect matching and which replay operations become unavailable.
+- [x] Define safe defaults for payload capture and common secret handling, including failure/reporting behavior.
+- [x] Document that redaction rules cannot guarantee discovery of every sensitive value.
 
 ## Epic 2: Establish the Java project and core model
 
@@ -82,13 +84,14 @@ As a Java developer, I want the project to build as the planned modules so that 
 
 As an adapter author, I want framework-neutral event types so that recorded executions have consistent semantics.
 
-**Depends on:** SPAN-3, SPAN-4
+**Depends on:** SPAN-3, SPAN-4, SPAN-5
 
 **Acceptance criteria**
 
 - Represent scenario/execution IDs, stable event IDs, sequence, logical and parent invocation IDs, event kind, operation, outcome and provenance.
 - Represent model requests/responses, tool calls/results/errors, timing and optional trace/span IDs.
 - Keep provenance separate from contract verification status.
+- Represent payload and field availability separately from their values, including captured JSON nulls, as defined in [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md).
 - Define canonical JSON serialization and schema compatibility behavior.
 
 ### SPAN-8 — Implement recording storage and validation
@@ -103,7 +106,7 @@ As a developer, I want recordings to be portable and reviewable so that fixtures
 - Follow the [ADR-004 publication lock protocol](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock). Hold the JVM mutex and exclusive file lock across the destination check and move. Fail safely if locking or atomic publication is unavailable.
 - Demonstrate that concurrent publishers using the same ID, both within one JVM and across JVMs, produce one intact candidate. The losing publisher reports `RECORDING_ID_COLLISION`.
 - Write `events.jsonl` as UTF-8 without a BOM and with one LF after every event, including the last. Validate the encoding, delimiters, event count and SHA-256 of the exact stored bytes. Demonstrate stable event and payload digests across Git checkouts with and without automatic CRLF conversion.
-- Support configured payload capture/redaction and optional external payload references.
+- Support optional external payload references. Default to metadata only and apply mandatory and scenario redaction rules to selected payloads and embedded copies before fingerprinting or staging. Abort publication on policy errors.
 - Reject incomplete recordings from baseline promotion and report missing required payloads.
 - Ensure serialization is stable and errors identify the scenario and event.
 
@@ -132,6 +135,7 @@ As a developer, I want logical matching and explicit drift reports so that chang
 
 - Canonicalize model requests and tool arguments according to documented rules.
 - Match model interactions by logical identity and report request fingerprint differences under IGNORE/WARN/FAIL policies (WARN by default).
+- Distinguish unavailable request comparisons from observed drift. Apply the [Section 5.2 drift policies](SPECIFICATION.md#model-drift-policies) without fingerprinting withheld values.
 - Require logical identity, tool name and canonical arguments for tool replay; report material mismatches.
 - Apply only explicitly configured normalization rules.
 
@@ -145,6 +149,7 @@ As a developer, I want to replay a fixture without external access so that appli
 
 - Supply recorded model responses and tool results for supported sequential, non-streaming flows.
 - Fail clearly on missing, ambiguous, incompatible or mismatched interactions.
+- Check required tool arguments, responses, results and retry outcomes before replay. Fail on withheld required data without consuming an outcome or invoking a live delegate.
 - Never fall back to a live model or real tool in replay.
 - Demonstrate replay without provider credentials or external tool access.
 
@@ -161,6 +166,7 @@ As a test author, I want deterministic assertions over execution events so that 
 - Support required/prohibited invocation, invocation counts, ordering, allowlists and execution budgets.
 - Support argument and structured output JSON Schema validation.
 - Report each failure with the violated rule and relevant event.
+- Return `NOT_EVALUATED` when required evidence is unavailable in a recording, even if the corresponding live contract passed.
 - Keep baseline differences distinct from invariant failures; no LLM judge is used.
 
 ### SPAN-13 — Integrate scenarios with JUnit 5
@@ -173,6 +179,7 @@ As a Java test author, I want a JUnit extension for scenario setup and reporting
 
 - Configure scenario, mode, fixture/baseline and interaction strategies through a documented Java API.
 - Produce actionable test failures for missing fixtures, replay mismatches and contract violations.
+- Disclose effective capture settings and replay limitations. Keep raw payloads, suppressed values and source exception text out of JUnit diagnostics.
 - Support record as candidate creation and require an explicit update action for promotion. During update, re-evaluate configured contracts against the immutable candidate events and reject `NOT_EVALUATED`, `SKIPPED` or `FAILED`; when no contracts are configured, require explicit developer approval.
 - Publish `baseline.json` under the same scenario lock. Demonstrate atomic first installation and replacement, and that unsupported replacement leaves the previous pointer unchanged.
 - Ensure missing recordings never trigger automatic record-if-missing behavior.
@@ -213,6 +220,7 @@ As a developer, I want categorized behavioral diffs so that changes can be revie
 
 - Report added/missing invocations, order changes, argument/model-request drift, output structure, budgets and outcome changes.
 - Ignore configured volatile metadata in semantic comparison.
+- Report categories with missing evidence as unavailable while comparing independent categories normally.
 - Keep diff results distinct from contract failures.
 - Require explicit promotion of an accepted candidate; show the source-control review path.
 
@@ -247,6 +255,6 @@ As a maintainer, I want a release checklist and compatibility statement so that 
 
 - **Interaction identity under divergent trajectories:** If the agent skips or repeats calls, choosing the “next” recording by sequence can feed the wrong result. Resolve in SPAN-3 before schema and adapter implementation.
 - **Framework IDs and replay substitution:** Tool-call IDs may be generated by the model/framework and referenced in follow-up messages. Resolve translation requirements in SPAN-2/SPAN-3.
-- **Redaction versus replayability:** Redacting a field used by request matching can make fixtures unusable or hide drift. Define the processing order and explicit limitations in SPAN-5.
+- **Redaction versus replayability:** Use the [ADR-007 scenarios](docs/ADR/ADR-007-privacy-and-redaction.md#validation-evidence) to check that missing evidence cannot hide drift, establish a tool match or satisfy a contract.
 - **README/specification positioning mismatch:** README calls SpanCase “OpenTelemetry-native,” while the specification makes OpenTelemetry optional and secondary. Resolve in SPAN-1.
 - **Single-run diff confidence:** One live trajectory may be noise. The specification defers aggregation; document this limitation in the first release and consider multi-run aggregation after initial adoption.
