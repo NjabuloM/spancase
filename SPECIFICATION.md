@@ -284,6 +284,8 @@ Provider-generated request IDs and model-generated tool-call IDs must not be the
 
 Compute a canonical model request fingerprint only when all required inputs survive capture and redaction. If evidence is missing, record the reason the fingerprint is unavailable.
 
+Follow [ADR-007 matching compatibility](docs/ADR/ADR-007-privacy-and-redaction.md#matching-compatibility). Reuse a stored fingerprint only if current privacy rules still permit its inputs unchanged and all matching identifiers agree. If compatibility is unknown or the rules differ, recompute both fingerprints using the same current rules and complete permitted inputs. If required evidence is unavailable, apply the drift policy below.
+
 The fingerprint should consider relevant request properties, including:
 
 - System and user messages.
@@ -320,7 +322,7 @@ The default matching criteria are:
 
 A materially changed tool invocation must be reported as a mismatch.
 
-If a required name or argument is unavailable on either side, fail with `RECORDING_PAYLOAD_UNAVAILABLE`. Redacted values cannot establish a match. Model drift policies never relax tool matching or response reconstruction requirements.
+If a required name or argument is unavailable on either side, fail with `RECORDING_PAYLOAD_UNAVAILABLE`. Reject `PARTIAL` arguments before normalisation. Model drift policies never relax tool matching or response reconstruction requirements.
 
 Developers may configure normalisation rules for known volatile values, such as generated timestamps or request identifiers.
 
@@ -373,6 +375,8 @@ Contracts should be expressed through an accessible Java API.
 Natural-language evaluation using another LLM is excluded from the initial release.
 
 Contract failures must identify the violated condition and the relevant execution event.
+
+By default, JUnit fails a test if any configured, applicable contract lacks required evidence, even when other contracts pass. Report `CONTRACT_EVIDENCE_UNAVAILABLE` and retain `NOT_EVALUATED` for that contract. Reserve `FAILED` for observed violations. Report intentional skips according to configuration. See [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md#junit-and-promotion-outcomes) for how each result affects the test and baseline promotion.
 
 ### Contract categories
 
@@ -480,6 +484,8 @@ A recording should contain:
 - An ordered stream of execution events.
 - Optional external payload files, referenced relative to the bundle and protected by integrity digests.
 
+When storing request fingerprints, include `matching.canonicalisationVersion`, `matching.normalisationProfile` and `matching.normalisationVersion` in the manifest. Increment the relevant version whenever the effective rules or parameters change.
+
 Write `events.jsonl` as UTF-8 without a BOM. Terminate each JSON event, including the last, with exactly one LF byte (`0x0A`). An empty stream has zero bytes. Reject malformed encoding, a BOM, raw carriage returns, blank lines and unterminated events.
 
 The manifest must contain `eventCount` and `eventsSha256`. Verify the event count and the lowercase hexadecimal SHA-256 digest of the exact persisted stream bytes, including all LF delimiters. Readers must hash the raw bytes without reserialising JSON or normalising line endings. This detects changes relative to the manifest. External payloads under `payloads/` retain their exact stored bytes for SHA-256 verification.
@@ -488,7 +494,7 @@ The manifest is the seal for a complete recording bundle and is written after th
 
 Recording integrity, agent execution outcome and contract verification are separate. A fully captured execution that failed can still be a valid candidate; promotion requires a valid, compatible bundle and passing configured contracts. Without configured contracts, promotion still requires an explicit developer action.
 
-Replay validates required payload availability before invoking any model or tool. Omitted or redacted required payloads cause an actionable failure. Comparison may use only categories supported by captured data and must not treat unavailable semantic values as equal.
+Replay validates required fields across all recorded attempts before invoking any model or tool. Reconstruction fails if any required field is unavailable. Diff compares available fields and reports gaps separately, without inferring equality for a partially captured object.
 
 All SpanCase writers must follow the [ADR-004 publication lock protocol](docs/ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock). A mutex within the JVM and an exclusive file lock across processes serialise publication for each scenario. This guarantee requires cooperating writers.
 
@@ -509,7 +515,7 @@ Each event should support:
 - Operation name.
 - Model or tool metadata.
 - Request and response payload references.
-- Availability of payloads and their fields (`CAPTURED`, `REDACTED` or `OMITTED`) and safe reasons for unavailable values.
+- Availability of payloads and their fields (`CAPTURED`, `REDACTED`, `OMITTED` or derived `PARTIAL`) and safe reasons for unavailable values.
 - Execution outcome.
 - Provenance.
 
@@ -545,7 +551,7 @@ Contract evaluation results must be maintained separately:
 
 | Verification result | Meaning |
 |---|---|
-| `NOT_EVALUATED` | No applicable contract evaluation occurred. |
+| `NOT_EVALUATED` | No evaluation occurred. Distinguish missing required evidence from the absence of an applicable contract. |
 | `PASSED` | The relevant contract passed. |
 | `FAILED` | The relevant contract failed. |
 | `SKIPPED` | Evaluation was intentionally skipped. |
@@ -729,9 +735,11 @@ By default, retain safe execution metadata only. Allow each scenario to opt into
 
 Select permitted data in memory, exclude credentials and authentication headers, then apply mandatory secret detection and scenario rules to every copy, including nested message history. Only then may SpanCase canonicalise permitted inputs, fingerprint complete requests and write sanitised data, including temporary files. Bundle integrity digests cover the final stored bytes. A policy error aborts capture with `CAPTURE_POLICY_ERROR` and prevents publication.
 
+Protect JSON member names as well as values. Withhold sensitive map entries without exposing keys in payloads, availability metadata, field paths or diagnostics.
+
 ## 9.2 Using protected recordings
 
-Apply the [ADR-007 availability rules](docs/ADR/ADR-007-privacy-and-redaction.md#availability) before replay. Never substitute redaction markers or fill gaps through live calls. When evidence is unavailable, report affected diff categories as unavailable. A contract that requires withheld recording data returns `NOT_EVALUATED` and blocks promotion.
+Apply the [ADR-007 availability rules](docs/ADR/ADR-007-privacy-and-redaction.md#availability) before replay. Derive `PARTIAL` for a retained object or array with any withheld descendant. A captured JSON null remains `CAPTURED`. Contracts may use complete sibling fields. A contract requiring unavailable data returns `NOT_EVALUATED` and blocks promotion. Never substitute redaction markers or fill gaps through live calls.
 
 Restrict diagnostics, JUnit reports and telemetry to safe identifiers, reason codes and corrective guidance. Never expose suppressed values, their hashes or raw exception text. Redaction can miss unfamiliar secrets and personal or business data. Review all recording files and external payloads before committing them.
 

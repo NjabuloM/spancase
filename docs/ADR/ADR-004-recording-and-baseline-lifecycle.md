@@ -34,6 +34,7 @@ Each recording is an immutable directory bundle:
 - Producer name/version and recording creation metadata.
 - Event stream path, event count, and mandatory SHA-256 digest of the event stream.
 - Required format features, capture completeness, and the policy version, enabled categories and safe rule identifiers defined by [ADR-007](ADR-007-privacy-and-redaction.md).
+- For stored request fingerprints, a `matching` object with `canonicalisationVersion`, `normalisationProfile` and `normalisationVersion`. Follow [ADR-007](ADR-007-privacy-and-redaction.md#matching-compatibility) when reading fingerprints with missing or different identifiers.
 - Payload references and integrity digests where external payloads are used.
 - Execution outcome, kept distinct from recording integrity and contract verification.
 
@@ -95,7 +96,7 @@ Structural validity does not guarantee replayability. The reader checks required
 
 - A value marked `CAPTURED` is present inline or by reference. An external reference must resolve under the bundle's `payloads/` directory and pass its digest check.
 - A field or payload marked `REDACTED` or `OMITTED` is unavailable. If the selected replay path requires it, fail before invoking any model or tool and identify the safe reference and reason. A missing model request used only for drift checks follows the [ADR-007 drift policy](ADR-007-privacy-and-redaction.md#behaviour-when-evidence-is-unavailable).
-- A recording can be used for comparison only for categories supported by its captured data. A missing/redacted semantic value cannot be treated as equal; comparison reports it as unavailable or fails when that value is required for matching.
+- Derive `PARTIAL` for retained containers with withheld descendants. Compare available fields and report gaps separately. Reject incomplete tool arguments and any reconstruction that needs a withheld field.
 - No mode may silently fetch, regenerate, or live-execute missing payloads.
 
 ### Baseline promotion

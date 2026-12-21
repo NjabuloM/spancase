@@ -91,7 +91,7 @@ As an adapter author, I want framework-neutral event types so that recorded exec
 - Represent scenario/execution IDs, stable event IDs, sequence, logical and parent invocation IDs, event kind, operation, outcome and provenance.
 - Represent model requests/responses, tool calls/results/errors, timing and optional trace/span IDs.
 - Keep provenance separate from contract verification status.
-- Represent payload and field availability separately from their values, including captured JSON nulls, as defined in [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md).
+- Derive `PARTIAL` recursively from child availability and withheld map entries as defined in [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md#availability). Preserve captured JSON nulls and array positions.
 - Define canonical JSON serialization and schema compatibility behavior.
 
 ### SPAN-8 — Implement recording storage and validation
@@ -107,6 +107,7 @@ As a developer, I want recordings to be portable and reviewable so that fixtures
 - Demonstrate that concurrent publishers using the same ID, both within one JVM and across JVMs, produce one intact candidate. The losing publisher reports `RECORDING_ID_COLLISION`.
 - Write `events.jsonl` as UTF-8 without a BOM and with one LF after every event, including the last. Validate the encoding, delimiters, event count and SHA-256 of the exact stored bytes. Demonstrate stable event and payload digests across Git checkouts with and without automatic CRLF conversion.
 - Support optional external payload references. Default to metadata only and apply mandatory and scenario redaction rules to selected payloads and embedded copies before fingerprinting or staging. Abort publication on policy errors.
+- Protect sensitive map keys in payloads, metadata and diagnostics. Include [matching identifiers](docs/ADR/ADR-007-privacy-and-redaction.md#matching-compatibility) in the manifest whenever the recording contains request fingerprints.
 - Reject incomplete recordings from baseline promotion and report missing required payloads.
 - Ensure serialization is stable and errors identify the scenario and event.
 
@@ -134,9 +135,10 @@ As a developer, I want logical matching and explicit drift reports so that chang
 **Acceptance criteria**
 
 - Canonicalize model requests and tool arguments according to documented rules.
+- Check current privacy restrictions before reusing a fingerprint. If matching identifiers differ or are missing, recompute both fingerprints under the same current rules when complete permitted inputs exist. Otherwise apply the unavailable drift policy.
 - Match model interactions by logical identity and report request fingerprint differences under IGNORE/WARN/FAIL policies (WARN by default).
 - Distinguish unavailable request comparisons from observed drift. Apply the [Section 5.2 drift policies](SPECIFICATION.md#model-drift-policies) without fingerprinting withheld values.
-- Require logical identity, tool name and canonical arguments for tool replay; report material mismatches.
+- Require logical identity, tool name and canonical arguments for tool replay. Reject `PARTIAL` arguments before normalisation and report material mismatches separately.
 - Apply only explicitly configured normalization rules.
 
 ### SPAN-11 — Implement safe deterministic replay
@@ -149,7 +151,7 @@ As a developer, I want to replay a fixture without external access so that appli
 
 - Supply recorded model responses and tool results for supported sequential, non-streaming flows.
 - Fail clearly on missing, ambiguous, incompatible or mismatched interactions.
-- Check required tool arguments, responses, results and retry outcomes before replay. Fail on withheld required data without consuming an outcome or invoking a live delegate.
+- Check required tool arguments, responses, results and all grouped retry outcomes before replay. Fail on withheld required data before consuming an outcome or invoking a live delegate, even when a later retry succeeded.
 - Never fall back to a live model or real tool in replay.
 - Demonstrate replay without provider credentials or external tool access.
 
@@ -166,7 +168,7 @@ As a test author, I want deterministic assertions over execution events so that 
 - Support required/prohibited invocation, invocation counts, ordering, allowlists and execution budgets.
 - Support argument and structured output JSON Schema validation.
 - Report each failure with the violated rule and relevant event.
-- Return `NOT_EVALUATED` when required evidence is unavailable in a recording, even if the corresponding live contract passed.
+- Evaluate contracts on available fields of a `PARTIAL` object. Return `NOT_EVALUATED` when required evidence is unavailable, even if the live contract passed.
 - Keep baseline differences distinct from invariant failures; no LLM judge is used.
 
 ### SPAN-13 — Integrate scenarios with JUnit 5
@@ -179,6 +181,7 @@ As a Java test author, I want a JUnit extension for scenario setup and reporting
 
 - Configure scenario, mode, fixture/baseline and interaction strategies through a documented Java API.
 - Produce actionable test failures for missing fixtures, replay mismatches and contract violations.
+- By default, fail JUnit with `CONTRACT_EVIDENCE_UNAVAILABLE` if any configured, applicable contract lacks required evidence. Preserve its `NOT_EVALUATED` result even when other contracts pass. Report intentional skips according to configuration.
 - Disclose effective capture settings and replay limitations. Keep raw payloads, suppressed values and source exception text out of JUnit diagnostics.
 - Support record as candidate creation and require an explicit update action for promotion. During update, re-evaluate configured contracts against the immutable candidate events and reject `NOT_EVALUATED`, `SKIPPED` or `FAILED`; when no contracts are configured, require explicit developer approval.
 - Publish `baseline.json` under the same scenario lock. Demonstrate atomic first installation and replacement, and that unsupported replacement leaves the previous pointer unchanged.
@@ -220,7 +223,7 @@ As a developer, I want categorized behavioral diffs so that changes can be revie
 
 - Report added/missing invocations, order changes, argument/model-request drift, output structure, budgets and outcome changes.
 - Ignore configured volatile metadata in semantic comparison.
-- Report categories with missing evidence as unavailable while comparing independent categories normally.
+- Compare available fields of `PARTIAL` objects, retain observed differences and report unavailable fields separately. Never infer complete equality from a subset of fields.
 - Keep diff results distinct from contract failures.
 - Require explicit promotion of an accepted candidate; show the source-control review path.
 
