@@ -63,6 +63,7 @@ final class PayloadJson {
     static Payload read(JsonNode node) {
         if (!node.isObject()
                 || node.has("availability")
+                || node.has("reference")
                 || FORMS.stream().filter(node::has).count() != 1) {
             throw invalid();
         }

@@ -57,6 +57,11 @@ public final class EventJson {
     private EventJson() {}
 
     public static String write(ExecutionEvent event) {
+        return write(event, null);
+    }
+
+    /** Bundle writers supply the path of a separately sealed payload. */
+    public static String write(ExecutionEvent event, String reference) {
         ObjectNode node = JSON.createObjectNode();
         node.put("scenarioId", event.scenarioId());
         node.put("executionId", event.executionId());
@@ -89,7 +94,19 @@ public final class EventJson {
             case Tool tool -> node.put("toolName", tool.name());
             case null -> {}
         }
-        PayloadJson.write(node.putObject("payload"), event.payload(), 2);
+        if (reference == null) PayloadJson.write(node.putObject("payload"), event.payload(), 2);
+        else node.putObject("payload").put("reference", reference);
+        return encode(node);
+    }
+
+    /** Same canonical form for inline content, external JSON and identity-profile comparisons. */
+    public static String writePayload(Payload payload) {
+        ObjectNode node = JSON.createObjectNode();
+        PayloadJson.write(node, payload, 2);
+        return encode(node);
+    }
+
+    private static String encode(ObjectNode node) {
         // Check the tree directly, including metadata, without parsing the encoded JSON again.
         try (JsonParser tokens = node.traverse()) {
             while (tokens.nextToken() != null) {
@@ -147,17 +164,43 @@ public final class EventJson {
         if (schemaVersion == null
                 || !VERSION.matcher(schemaVersion).matches()
                 || requiredFeatures == null) {
-            throw new IllegalArgumentException(
+            throw new CodecException(
+                    Problem.INVALID,
                     "RECORDING_INVALID: expected MAJOR.MINOR.PATCH and required features");
         }
         if (!schemaVersion.startsWith("1.") || !requiredFeatures.isEmpty()) {
-            throw new IllegalArgumentException(
+            throw new CodecException(
+                    Problem.UNSUPPORTED,
                     "RECORDING_SCHEMA_UNSUPPORTED: expected major 1 with no required extensions");
         }
     }
 
     public static ExecutionEvent read(
             String json, String schemaVersion, Set<String> requiredFeatures) {
+        return read(json, schemaVersion, requiredFeatures, null, null);
+    }
+
+    public static Payload readPayload(String json) {
+        try (JsonParser parser = new LimitedParser(JSON.createParser(json))) {
+            Payload payload = PayloadJson.read(JSON.readTree(parser));
+            writePayload(payload); // Enforce the same nesting budget as an inline payload.
+            return payload;
+        } catch (StreamConstraintsException ignored) {
+            throw tooLarge();
+        } catch (CodecException error) {
+            throw error;
+        } catch (IOException | RuntimeException ignored) {
+            throw invalid();
+        }
+    }
+
+    /** Hydrate only a reference that agrees with the verified manifest entry. */
+    public static ExecutionEvent read(
+            String json,
+            String schemaVersion,
+            Set<String> requiredFeatures,
+            String reference,
+            Payload external) {
         checkCompatibility(schemaVersion, requiredFeatures);
         try (JsonParser parser = new LimitedParser(JSON.createParser(json))) {
             JsonNode node = JSON.readTree(parser);
@@ -179,6 +222,12 @@ public final class EventJson {
                     node.has("traceId") || node.has("spanId")
                             ? new Trace(text(node, "traceId"), optional(node, "spanId"))
                             : null;
+            JsonNode payload = node.path("payload");
+            if (reference != null) {
+                if (external == null
+                        || payload.size() != 1
+                        || !reference.equals(text(payload, "reference"))) throw invalid();
+            } else if (external != null || payload.has("reference")) throw invalid();
             ExecutionEvent event =
                     new ExecutionEvent(
                             text(node, "scenarioId"),
@@ -192,7 +241,7 @@ public final class EventJson {
                             Instant.parse(text(node, "timestamp")),
                             node.has("duration") ? Duration.parse(text(node, "duration")) : null,
                             trace,
-                            PayloadJson.read(node.path("payload")));
+                            reference == null ? PayloadJson.read(payload) : external);
             if (!event.outcome().name().equals(text(node, "outcome"))) throw invalid();
             return event;
         } catch (StreamConstraintsException ignored) {
@@ -228,12 +277,32 @@ public final class EventJson {
         return node.get(field).textValue();
     }
 
-    static IllegalArgumentException tooLarge() {
-        return new IllegalArgumentException("RECORDING_INVALID: event exceeds JSON codec limits");
+    public enum Problem {
+        INVALID,
+        LIMIT_EXCEEDED,
+        UNSUPPORTED
     }
 
-    static IllegalArgumentException invalid() {
-        return new IllegalArgumentException(
-                "RECORDING_INVALID: check event structure, metadata and payload");
+    public static final class CodecException extends IllegalArgumentException {
+        private final Problem problem;
+
+        private CodecException(Problem problem, String message) {
+            super(message);
+            this.problem = problem;
+        }
+
+        public Problem problem() {
+            return problem;
+        }
+    }
+
+    static CodecException tooLarge() {
+        return new CodecException(
+                Problem.LIMIT_EXCEEDED, "RECORDING_INVALID: event exceeds JSON codec limits");
+    }
+
+    static CodecException invalid() {
+        return new CodecException(
+                Problem.INVALID, "RECORDING_INVALID: check event structure, metadata and payload");
     }
 }
