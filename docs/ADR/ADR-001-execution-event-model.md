@@ -30,6 +30,8 @@ The opening observation and its outcome share an invocation ID and zero-based `a
 
 Model events may include `provider` and `model`. Schema `1.1.0` adds an optional `inputProfile` label for the settings visible to the adapter, such as LangChain4j's `effective-v1`. Its absence describes the payload as supplied. The manifest separately identifies the rules for [comparing those inputs](../request-matching.md).
 
+When privacy rules suppress any of these optional labels, omit the restricted value and set `modelMetadataWithheld` to `true`. This optional boolean defaults to `false`. It prevents comparison even if the request payload itself remains complete. Once recorded, it survives a later read under looser rules.
+
 Every tool call, result and error requires both `toolName` and `parentInvocationId`. The event constructor checks that the parent ID is present. The recording layer checks that the ID refers to the correct model invocation in the execution.
 
 The `timestamp` is a UTC instant. Optional `duration` is non-negative. A `traceId` may carry a `spanId` for correlation without an OpenTelemetry dependency.

@@ -12,9 +12,14 @@ import java.util.*;
 final class RequestInputs {
     private RequestInputs() {}
 
+    static boolean comparable(ExecutionEvent event) {
+        return event.kind() == ExecutionEvent.Kind.MODEL_REQUEST
+                && !((ExecutionEvent.Model) event.target()).metadataWithheld()
+                && event.payload().availability() == Availability.CAPTURED;
+    }
+
     static String fingerprint(ExecutionEvent event, Set<String> paths) {
-        if (event.kind() != ExecutionEvent.Kind.MODEL_REQUEST)
-            throw new IllegalArgumentException("Expected a model request");
+        if (!comparable(event)) throw new IllegalArgumentException("Incomplete model request");
         var model = (ExecutionEvent.Model) event.target();
         // Frame independently encoded components to preserve the payload's full nesting budget.
         String tuple =

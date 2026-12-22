@@ -118,6 +118,24 @@ public final class CapturePolicy {
         }
     }
 
+    /** Adapt model names that may be valid payload text but unsuitable as metadata labels. */
+    public ExecutionEvent.Model modelTarget(String provider, String name, String inputProfile) {
+        String label = name != null && LABEL.matcher(name).matches() ? name : null;
+        return filterModel(new ExecutionEvent.Model(provider, label, inputProfile));
+    }
+
+    private ExecutionEvent.Model filterModel(ExecutionEvent.Model model) {
+        var provider = optionalLabel(model.provider());
+        var name = optionalLabel(model.name());
+        var profile = optionalLabel(model.inputProfile());
+        boolean withheld =
+                model.metadataWithheld()
+                        || !Objects.equals(provider, model.provider())
+                        || !Objects.equals(name, model.name())
+                        || !Objects.equals(profile, model.inputProfile());
+        return new ExecutionEvent.Model(provider, name, profile, withheld);
+    }
+
     /** Select payloads before an adapter inspects potentially sensitive or lazy values. */
     public boolean captures(ExecutionEvent.Kind kind) {
         return enabled.contains(category(kind));
@@ -153,15 +171,9 @@ public final class CapturePolicy {
                 requireLabel(event.trace().traceId(), context);
                 requireLabel(event.trace().spanId(), context);
             }
-            switch (event.target()) {
-                case ExecutionEvent.Model model -> {
-                    requireLabel(model.name(), context);
-                    requireLabel(model.provider(), context);
-                    requireLabel(model.inputProfile(), context);
-                }
-                case ExecutionEvent.Tool tool -> requireLabel(tool.name(), context);
-                case null -> {}
-            }
+            var target = event.target();
+            if (target instanceof ExecutionEvent.Tool tool) requireLabel(tool.name(), context);
+            if (target instanceof ExecutionEvent.Model model) target = filterModel(model);
             Payload payload =
                     writing && !captures(event.kind())
                             ? new Omitted("capture-disabled")
@@ -174,7 +186,7 @@ public final class CapturePolicy {
                     invocation,
                     event.kind(),
                     event.provenance(),
-                    event.target(),
+                    target,
                     event.timestamp(),
                     event.duration(),
                     event.trace(),

@@ -46,9 +46,11 @@ For LangChain4j, `effective-v1` describes the request passed to the standard `do
 - Model name, temperature, top P, top K, frequency and presence penalties, output limit and stop sequences.
 - Response format, schema name and supported schema contents.
 
-Arbitrary attributes and provider internals are outside this projection. Opaque chat overrides, provider-specific parameter classes and withheld content leave incomplete evidence. A missing input profile denotes the generic payload as supplied. A legacy request without a profile and a new effective request have different coverage, so their comparison is unavailable.
+Arbitrary attributes and provider internals are outside this projection. Opaque chat overrides, provider-specific parameter classes and withheld content leave incomplete evidence. [SPAN-19](../BACKLOG.md#span-19--compare-provider-specific-effective-requests-in-langchain4j) tracks provider coverage. A missing input profile denotes the generic payload as supplied. A legacy request without a profile and a new effective request have different coverage, so their comparison is unavailable.
 
 ### Privacy and older recordings
+
+If a rule withholds the provider, model name or input profile on either side, the matcher treats the comparison as unavailable. This applies even when the payload is complete and the other request simply lacks that label. The matcher discards the affected fingerprint. Restricted identity labels such as scenario, operation and occurrence key still raise `CAPTURE_POLICY_ERROR` under every drift policy.
 
 The store applies current read restrictions to both sides before comparison. Omitted, redacted or partial inputs cannot establish equality, even if a cached fingerprint exists. The manifest identifies the stored rules as `model-request-v2`, normalisation profile `identity`, version `1`. Missing or different identifiers, including the old `payload-v1` profile, prevent reuse. With complete permitted evidence and the same input coverage, the matcher recomputes both fingerprints under current rules. Otherwise it applies the unavailable policy. See [ADR-007](ADR/ADR-007-privacy-and-redaction.md#matching-compatibility).
 

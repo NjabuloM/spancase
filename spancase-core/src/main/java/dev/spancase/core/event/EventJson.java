@@ -91,6 +91,7 @@ public final class EventJson {
                 if (model.provider() != null) node.put("provider", model.provider());
                 if (model.name() != null) node.put("model", model.name());
                 if (model.inputProfile() != null) node.put("inputProfile", model.inputProfile());
+                if (model.metadataWithheld()) node.put("modelMetadataWithheld", true);
             }
             case Tool tool -> node.put("toolName", tool.name());
             case null -> {}
@@ -265,19 +266,23 @@ public final class EventJson {
     }
 
     private static Target target(JsonNode node, Kind kind) {
+        boolean hasModel =
+                node.has("model")
+                        || node.has("provider")
+                        || node.has("inputProfile")
+                        || node.has("modelMetadataWithheld");
         if (node.has("toolName")) {
-            if (node.has("model") || node.has("provider") || node.has("inputProfile"))
-                throw invalid();
+            if (hasModel) throw invalid();
             return new Tool(text(node, "toolName"));
         }
-        if (kind == Kind.FINAL_OUTPUT
-                && !node.has("model")
-                && !node.has("provider")
-                && !node.has("inputProfile")) return null;
+        if (kind == Kind.FINAL_OUTPUT && !hasModel) return null;
+        if (node.has("modelMetadataWithheld") && !node.get("modelMetadataWithheld").isBoolean())
+            throw invalid();
         return new Model(
                 optional(node, "provider"),
                 optional(node, "model"),
-                optional(node, "inputProfile"));
+                optional(node, "inputProfile"),
+                node.path("modelMetadataWithheld").asBoolean(false));
     }
 
     private static long integer(JsonNode node, String field) {

@@ -268,6 +268,23 @@ As a maintainer, I want a release checklist and compatibility statement so that 
 - Document known limitations and migration expectations.
 - Complete the Apache-2.0 release metadata and versioned release notes.
 
+## Future work
+
+### SPAN-19 — Compare provider-specific effective requests in LangChain4j
+
+As an agent developer using a supported LangChain4j provider, I want to detect meaningful changes to provider-specific settings after the model applies defaults and request overrides.
+
+**Depends on:** SPAN-10
+
+**Acceptance criteria**
+
+- Publish a compatibility matrix for commonly used providers and their parameter implementations.
+- Identify supported settings, unsupported settings and any settings excluded by privacy rules for each provider.
+- Test changes to defaults and explicit overrides, including overrides that leave the effective request unchanged.
+- Keep comparison unavailable whenever the adapter cannot determine all required settings safely.
+- Run provider integration tests without live credentials or external model calls.
+- Version the input profile whenever coverage changes and test compatibility with earlier recordings.
+
 ## Risks to track
 
 - **Recording size.** The store reads fixtures into memory. Consider configurable limits on total bundle bytes, event count, individual payload bytes and aggregate external payload bytes in a future storage story.

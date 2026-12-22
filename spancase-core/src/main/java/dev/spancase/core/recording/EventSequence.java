@@ -78,7 +78,7 @@ final class EventSequence {
                         : prior.outcome() != Outcome.FAILED
                                 || !address.equals(new Address(prior.invocation()))
                                 || invocation.attempt() != prior.invocation().attempt() + 1
-                                || !event.target().equals(prior.target()))
+                                || !prior.target().permitsRetry(event.target()))
                     throw location.error(RECORDING_INVALID);
                 pending.put(invocation.id(), index + 1);
             } else if (prior == null

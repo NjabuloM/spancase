@@ -245,6 +245,102 @@ class RequestMatcherTest {
         assertFalse(store.load("one").requestFingerprints().isEmpty());
     }
 
+    private static List<ExecutionEvent> modelPair(Model model) {
+        var invocation = turn("m", null, 0);
+        return List.of(
+                event(0, MODEL_REQUEST, invocation, model, QUESTION),
+                event(1, MODEL_RESPONSE, invocation, model, new Scalar("answer")));
+    }
+
+    @ParameterizedTest
+    @EnumSource(DriftPolicy.class)
+    void withheldModelMetadataOnEitherSideFollowsTheDriftPolicy(DriftPolicy drift) {
+        var absent = new Model(null, null);
+        var store = save(modelPair(absent));
+        var policy =
+                new CapturePolicy(
+                        Set.of(), KEYS, Map.of(), Set.of(), Map.of("current", "internal-"));
+        var read = new RecordingStore(root, "demo", policy);
+        var current = turn("current", null, 0);
+        var clean = incoming(current, absent, QUESTION);
+        assertEquals(EQUAL, read.matcher("one").match(clean).comparison());
+        var cases =
+                Map.of(
+                        "name", new Model(null, "internal-model"),
+                        "provider", new Model("internal-provider", null),
+                        "profile", new Model(null, null, "internal-profile"));
+        cases.forEach(
+                (id, restricted) -> {
+                    var saved =
+                            store.record(
+                                    id, "recorded", SUCCEEDED, modelPair(restricted), EXTERNAL);
+                    assertTrue(saved.requestFingerprints().containsKey(0L));
+                    var filtered = read.load(id);
+                    assertTrue(filtered.requestFingerprints().isEmpty());
+                    for (var event : filtered.events())
+                        assertFalse(EventJson.write(event).contains("internal-"));
+                    checkUnavailable(read.matcher(id, drift, Normalization.NONE), clean, drift);
+                    checkUnavailable(
+                            read.matcher("one", drift, Normalization.NONE),
+                            incoming(current, restricted, QUESTION),
+                            drift);
+                });
+    }
+
+    private static void checkUnavailable(
+            RequestMatcher matcher, ExecutionEvent request, DriftPolicy drift) {
+        if (drift == FAIL) {
+            var error = rejects(MODEL_REQUEST_DRIFT_UNAVAILABLE, matcher, request);
+            assertFalse(error.getMessage().contains("internal-"));
+            assertEquals(1, matcher.unconsumed().size());
+        } else {
+            var match = matcher.match(request);
+            assertEquals(drift == IGNORE ? SKIPPED : UNAVAILABLE, match.comparison());
+            if (drift == WARN) {
+                assertEquals(MODEL_REQUEST_DRIFT_UNAVAILABLE, match.warning().orElseThrow().code());
+                assertFalse(match.warning().toString().contains("internal-"));
+            } else assertTrue(match.warning().isEmpty());
+            assertTrue(matcher.unconsumed().isEmpty());
+        }
+    }
+
+    @Test
+    void withheldLabelsStayUnavailableAfterPublicationAndLooserReads() throws Exception {
+        var model = new Model("provider", "internal-model", "effective-v1");
+        var policy =
+                new CapturePolicy(
+                        FULL.enabled(), KEYS, Map.of(), Set.of(), Map.of("deny", "internal-model"));
+        var writer = new RecordingStore(root, "demo", policy);
+        var saved = writer.record("one", "recorded", SUCCEEDED, modelPair(model), INLINE);
+        assertTrue(saved.requestFingerprints().isEmpty());
+        assertFalse(
+                Files.readString(root.resolve("demo/recordings/one/events.jsonl"))
+                        .contains("internal-model"));
+        var reader = new RecordingStore(root, "demo", FULL);
+        var first = reader.load("one").events().getFirst();
+        assertEquals(QUESTION, first.payload());
+        assertEquals(new Model("provider", null, "effective-v1", true), first.target());
+        assertEquals(
+                first.target(), policy.modelTarget("provider", "internal-model", "effective-v1"));
+        var absent = new Model("provider", null, "effective-v1");
+        checkUnavailable(
+                reader.matcher("one"), incoming(turn("current", null, 0), absent, QUESTION), WARN);
+    }
+
+    @Test
+    void ignoreStillRejectsRestrictedLogicalIdentity() {
+        save(QUESTION, QUESTION);
+        var policy =
+                new CapturePolicy(Set.of(), KEYS, Map.of(), Set.of(), Map.of("deny", "forbidden"));
+        var store = new RecordingStore(root, "demo", policy);
+        var matcher = store.matcher("one", IGNORE, Normalization.NONE);
+        var incoming = incoming(turn("current", "forbidden", 0), SMALL, QUESTION);
+        var error = assertThrows(RecordingException.class, () -> matcher.match(incoming));
+        assertEquals(RecordingException.Code.CAPTURE_POLICY_ERROR, error.code());
+        assertFalse(error.getMessage().contains("forbidden"));
+        assertEquals(SKIPPED, matcher.match(request(QUESTION)).comparison());
+    }
+
     @Test
     void matchingIncludesProviderModelAndPayloadButIgnoresObservationMetadata() {
         var store = save(QUESTION, QUESTION);

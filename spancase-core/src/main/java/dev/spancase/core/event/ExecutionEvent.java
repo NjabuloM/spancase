@@ -50,18 +50,35 @@ public record ExecutionEvent(
         }
     }
 
-    public sealed interface Target permits Model, Tool {}
+    public sealed interface Target permits Model, Tool {
+        /** A failed model setup may have produced no target metadata for this attempt. */
+        default boolean permitsRetry(Target next) {
+            return equals(next)
+                    || (this instanceof Model previous
+                            && next instanceof Model model
+                            && (previous.unresolved() || model.unresolved()));
+        }
+    }
 
-    /** The optional input profile describes which settings an adapter was able to observe. */
-    public record Model(String provider, String name, String inputProfile) implements Target {
+    /** Withheld metadata prevents comparison even when all retained labels happen to match. */
+    public record Model(String provider, String name, String inputProfile, boolean metadataWithheld)
+            implements Target {
         public Model(String provider, String name) {
             this(provider, name, null);
+        }
+
+        public Model(String provider, String name, String inputProfile) {
+            this(provider, name, inputProfile, false);
         }
 
         public Model {
             if (provider != null) EventText.label(provider);
             if (name != null) EventText.label(name);
             if (inputProfile != null) EventText.label(inputProfile);
+        }
+
+        private boolean unresolved() {
+            return provider == null && name == null && inputProfile == null;
         }
     }
 

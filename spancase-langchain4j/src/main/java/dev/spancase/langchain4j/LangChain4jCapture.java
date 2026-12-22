@@ -57,7 +57,68 @@ public final class LangChain4jCapture {
         Objects.requireNonNull(delegate);
         Objects.requireNonNull(origin);
         Objects.requireNonNull(operation);
-        return new ChatModel() {
+        // A single outer boundary covers construction, default merging, listeners and delegation.
+        // Framework overloads may call each other, so route them through a per-attempt model.
+        class Turn implements ChatModel {
+            private final Operation selected;
+            private final Instant timestamp = Instant.now();
+            private final long startNanos = System.nanoTime();
+            private Call call;
+            private Runnable finish;
+
+            Turn(Operation selected) {
+                this.selected = selected;
+            }
+
+            private void start(Model target, Supplier<Payload> input) {
+                try {
+                    var invocation = invocations.start(selected, target, null);
+                    call = new Call(invocation, origin, target, null, startNanos);
+                    record(invocation, origin, target, MODEL_REQUEST, input, timestamp, null);
+                } catch (RuntimeException | Error failure) {
+                    invalidate();
+                    throw failure;
+                }
+            }
+
+            private void request(String name, boolean effective, Supplier<ChatRequest> source) {
+                var target =
+                        policy.modelTarget(
+                                delegate.provider().name(),
+                                name,
+                                effective ? "effective-v1" : null);
+                start(target, () -> payloads.request(source.get(), effective));
+            }
+
+            <T> T execute(Function<ChatModel, T> action) {
+                T result;
+                try {
+                    result = action.apply(this);
+                } catch (RuntimeException | Error failure) {
+                    try {
+                        if (state == State.BUSY) {
+                            // No effective request exists if construction or merging failed.
+                            if (call == null)
+                                start(new Model(null, null), () -> ChatPayloads.WITHHELD);
+                            call.fail(failure);
+                        }
+                    } catch (RuntimeException | Error captureFailure) {
+                        invalidate();
+                        if (captureFailure != failure) failure.addSuppressed(captureFailure);
+                    }
+                    throw failure;
+                }
+                if (state == State.BUSY) finish.run();
+                return result;
+            }
+
+            // Keep the full response even if the inherited chat(String) returns only its text.
+            // Complete the attempt after the outer overload and its listeners have returned.
+            private ChatResponse answered(ChatResponse response) {
+                finish = () -> call.response(response);
+                return response;
+            }
+
             // Let LangChain4j perform its standard parameter merge once and observe the
             // resulting doChat request. A custom overload owns its merge and must run as-is.
             private boolean standard(Class<?>... parameters) {
@@ -72,88 +133,105 @@ public final class LangChain4jCapture {
             @Override
             public String chat(String prompt) {
                 if (standard(String.class)) return ChatModel.super.chat(prompt);
-                return observe(
+                request(
                         null,
                         false,
-                        () -> ChatRequest.builder().messages(UserMessage.from(prompt)).build(),
-                        () -> delegate.chat(prompt),
-                        Call::textResponse);
+                        () -> ChatRequest.builder().messages(UserMessage.from(prompt)).build());
+                String text = delegate.chat(prompt);
+                finish = () -> call.textResponse(text);
+                return text;
             }
 
             @Override
             public ChatResponse chat(ChatMessage... messages) {
                 if (standard(ChatMessage[].class)) return ChatModel.super.chat(messages);
-                return observe(
-                        null,
-                        false,
-                        () -> ChatRequest.builder().messages(messages).build(),
-                        () -> delegate.chat(messages),
-                        Call::response);
+                request(null, false, () -> ChatRequest.builder().messages(messages).build());
+                return answered(delegate.chat(messages));
             }
 
             @Override
             public ChatResponse chat(List<ChatMessage> messages) {
                 if (standard(List.class)) return ChatModel.super.chat(messages);
-                return observe(
-                        null,
-                        false,
-                        () -> ChatRequest.builder().messages(messages).build(),
-                        () -> delegate.chat(messages),
-                        Call::response);
+                request(null, false, () -> ChatRequest.builder().messages(messages).build());
+                return answered(delegate.chat(messages));
             }
 
             @Override
             public ChatResponse chat(ChatRequest request) {
                 if (standard(ChatRequest.class)) return ChatModel.super.chat(request);
-                return observe(
-                        request.modelName(),
-                        false,
-                        () -> request,
-                        () -> delegate.chat(request),
-                        Call::response);
+                request(request.modelName(), false, () -> request);
+                return answered(delegate.chat(request));
             }
 
             @Override
             public ChatResponse chat(ChatRequest request, ChatRequestOptions options) {
                 if (standard(ChatRequest.class, ChatRequestOptions.class))
                     return ChatModel.super.chat(request, options);
-                return observe(
-                        request.modelName(),
-                        false,
-                        () -> request,
-                        () -> delegate.chat(request, options),
-                        Call::response);
+                request(request.modelName(), false, () -> request);
+                return answered(delegate.chat(request, options));
             }
 
             @Override
             public ChatResponse doChat(ChatRequest request) {
-                return observe(
-                        request.modelName(),
-                        true,
-                        () -> request,
-                        () -> delegate.doChat(request),
-                        Call::response);
+                request(request.modelName(), true, () -> request);
+                return answered(delegate.doChat(request));
             }
 
-            private <T> T observe(
-                    String name,
-                    boolean effective,
-                    Supplier<ChatRequest> request,
-                    Supplier<T> call,
-                    BiFunction<Call, T, T> finish) {
-                var target =
-                        new Model(
-                                delegate.provider().name(),
-                                policy.optionalLabel(name),
-                                effective ? "effective-v1" : null);
-                return invoke(
-                        operation,
-                        origin,
-                        target,
-                        null,
-                        () -> payloads.request(request.get(), effective),
-                        call,
-                        finish);
+            @Override
+            public ChatRequestParameters defaultRequestParameters() {
+                return delegate.defaultRequestParameters();
+            }
+
+            @Override
+            public List<ChatModelListener> listeners() {
+                return delegate.listeners();
+            }
+
+            @Override
+            public ModelProvider provider() {
+                return delegate.provider();
+            }
+        }
+
+        return new ChatModel() {
+            private <T> T observe(Function<ChatModel, T> action) {
+                return runBoundary(
+                        () -> {
+                            if (!pendingResults.isEmpty())
+                                throw new IllegalStateException(
+                                        "Read pending tool results before the next model turn");
+                            return new Turn(operation.get()).execute(action);
+                        });
+            }
+
+            @Override
+            public String chat(String prompt) {
+                return observe(turn -> turn.chat(prompt));
+            }
+
+            @Override
+            public ChatResponse chat(ChatMessage... messages) {
+                return observe(turn -> turn.chat(messages));
+            }
+
+            @Override
+            public ChatResponse chat(List<ChatMessage> messages) {
+                return observe(turn -> turn.chat(messages));
+            }
+
+            @Override
+            public ChatResponse chat(ChatRequest request) {
+                return observe(turn -> turn.chat(request));
+            }
+
+            @Override
+            public ChatResponse chat(ChatRequest request, ChatRequestOptions options) {
+                return observe(turn -> turn.chat(request, options));
+            }
+
+            @Override
+            public ChatResponse doChat(ChatRequest request) {
+                return observe(turn -> turn.doChat(request));
             }
 
             @Override
@@ -189,7 +267,7 @@ public final class LangChain4jCapture {
         return new ToolExecutor() {
             @Override
             public String execute(ToolExecutionRequest request, Object memoryId) {
-                return invoke(
+                return invokeTool(
                         operation,
                         origin,
                         new Tool(request.name()),
@@ -202,7 +280,7 @@ public final class LangChain4jCapture {
             @Override
             public ToolExecutionResult executeWithContext(
                     ToolExecutionRequest request, InvocationContext context) {
-                return invoke(
+                return invokeTool(
                         operation,
                         origin,
                         new Tool(request.name()),
@@ -266,29 +344,19 @@ public final class LangChain4jCapture {
         }
     }
 
-    private <T> T invoke(
+    private <T> T invokeTool(
             Supplier<Operation> operation,
             Provenance origin,
-            Target target,
+            Tool target,
             ToolExecutionRequest tool,
             Supplier<Payload> input,
             Supplier<T> delegate,
             BiFunction<Call, T, T> finish) {
         return runBoundary(
                 () -> {
-                    if (tool == null && !pendingResults.isEmpty())
-                        throw new IllegalStateException(
-                                "Read pending tool results before the next model turn");
                     var invocation = invocations.start(operation.get(), target, tool);
-                    record(
-                            invocation,
-                            origin,
-                            target,
-                            tool == null ? MODEL_REQUEST : TOOL_CALL,
-                            input,
-                            null);
-                    var call =
-                            new Call(invocation, origin, target, tool == null ? null : tool.id());
+                    record(invocation, origin, target, TOOL_CALL, input, Instant.now(), null);
+                    var call = new Call(invocation, origin, target, tool.id(), System.nanoTime());
                     var result = call.execute(delegate);
                     return state == State.INVALID ? result : finish.apply(call, result);
                 });
@@ -300,9 +368,10 @@ public final class LangChain4jCapture {
         private final Provenance origin;
         private final Target target;
         private final String toolId;
-        private final long start = System.nanoTime();
+        private final long start;
 
-        Call(Invocation invocation, Provenance origin, Target target, String toolId) {
+        Call(Invocation invocation, Provenance origin, Target target, String toolId, long start) {
+            this.start = start;
             this.invocation = invocation;
             this.origin = origin;
             this.target = target;
@@ -314,14 +383,18 @@ public final class LangChain4jCapture {
                 return action.get();
             } catch (RuntimeException | Error failure) {
                 try {
-                    complete(
-                            target instanceof Model ? MODEL_ERROR : TOOL_ERROR,
-                            () -> ChatPayloads.failure(failure.getClass().getSimpleName()));
+                    fail(failure);
                 } catch (RuntimeException captureFailure) {
                     failure.addSuppressed(captureFailure);
                 }
                 throw failure;
             }
+        }
+
+        private void fail(Throwable failure) {
+            complete(
+                    target instanceof Model ? MODEL_ERROR : TOOL_ERROR,
+                    () -> ChatPayloads.failure(failure.getClass().getSimpleName()));
         }
 
         private void complete(Kind kind, Supplier<Payload> source) {
@@ -332,22 +405,21 @@ public final class LangChain4jCapture {
                     target,
                     kind,
                     source,
+                    Instant.now(),
                     Duration.ofNanos(System.nanoTime() - start));
             if (kind == TOOL_RESULT) invocations.consumed(toolId);
             pendingResults.remove(this);
             if (state == State.BUSY) state = State.OPEN;
         }
 
-        private ChatResponse response(ChatResponse response) {
+        private void response(ChatResponse response) {
             if (response.aiMessage().hasToolExecutionRequests())
                 invocations.response(invocation, response.aiMessage().toolExecutionRequests());
             complete(MODEL_RESPONSE, () -> payloads.response(response));
-            return response;
         }
 
-        private String textResponse(String text) {
+        private void textResponse(String text) {
             complete(MODEL_RESPONSE, () -> ChatPayloads.textResponse(text));
-            return text;
         }
 
         private String toolText(String text) {
@@ -399,9 +471,9 @@ public final class LangChain4jCapture {
             Target target,
             Kind kind,
             Supplier<Payload> source,
+            Instant timestamp,
             Duration duration) {
         int sequence = events.size();
-        Instant timestamp = Instant.now();
         Payload payload = ChatPayloads.OMITTED;
         if (policy.captures(kind)) {
             try {

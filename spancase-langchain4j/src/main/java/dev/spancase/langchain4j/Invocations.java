@@ -64,7 +64,8 @@ final class Invocations {
         var address = new Address(scope, operation.key(), position);
         var prior = attempts.get(address);
         if (operation.retrying()) {
-            if (prior == null || !prior.failed() || !prior.target().equals(target)) throw invalid();
+            if (prior == null || !prior.failed() || !prior.target().permitsRetry(target))
+                throw invalid();
         } else if (prior != null) throw invalid();
 
         var invocation =

@@ -211,14 +211,16 @@ public final class RequestMatcher {
     private Match model(ExecutionEvent expected, ExecutionEvent incoming) {
         if (drift == DriftPolicy.IGNORE)
             return new Match(expected.sequence(), Comparison.SKIPPED, Optional.empty());
-        if (!complete(expected, incoming))
+        var left = (Model) expected.target();
+        var right = (Model) incoming.target();
+        if (!RequestInputs.comparable(expected) || !RequestInputs.comparable(incoming))
             return drift(
                     expected,
                     incoming,
                     MODEL_REQUEST_DRIFT_UNAVAILABLE,
-                    "Incomplete request evidence");
-        var left = (Model) expected.target();
-        var right = (Model) incoming.target();
+                    left.metadataWithheld() || right.metadataWithheld()
+                            ? "Model metadata withheld"
+                            : "Incomplete request evidence");
         if (!Objects.equals(left.inputProfile(), right.inputProfile()))
             return drift(
                     expected,
@@ -246,7 +248,8 @@ public final class RequestMatcher {
     }
 
     private Match tool(ExecutionEvent expected, ExecutionEvent incoming) {
-        if (!complete(expected, incoming))
+        if (expected.payload().availability() != CAPTURED
+                || incoming.payload().availability() != CAPTURED)
             throw failure(
                     RECORDING_PAYLOAD_UNAVAILABLE,
                     expected,
@@ -260,11 +263,6 @@ public final class RequestMatcher {
                 .equals(RequestInputs.canonical(incoming.payload(), paths)))
             throw failure(REPLAY_TOOL_MISMATCH, expected, incoming, "Canonical arguments differ");
         return equal(expected);
-    }
-
-    private static boolean complete(ExecutionEvent expected, ExecutionEvent incoming) {
-        return expected.payload().availability() == CAPTURED
-                && incoming.payload().availability() == CAPTURED;
     }
 
     private static Match equal(ExecutionEvent event) {

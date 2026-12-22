@@ -137,6 +137,92 @@ class LangChain4jCaptureTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedMergePreservesTheAttemptBeforeANewTurnOrExplicitRetry(boolean retry) {
+        var failure = new IllegalArgumentException("private merge details");
+        var merges = new AtomicInteger();
+        var defaults =
+                new DefaultChatRequestParameters(DefaultChatRequestParameters.builder()) {
+                    @Override
+                    public ChatRequestParameters overrideWith(ChatRequestParameters parameters) {
+                        if (merges.getAndIncrement() == 0) throw failure;
+                        return ChatRequestParameters.builder().modelName("internal-model").build();
+                    }
+                };
+        var reads = new AtomicInteger();
+        var calls = new AtomicInteger();
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public ChatRequestParameters defaultRequestParameters() {
+                        reads.incrementAndGet();
+                        return defaults;
+                    }
+
+                    @Override
+                    public ChatResponse doChat(ChatRequest actual) {
+                        calls.incrementAndGet();
+                        assertEquals("internal-model", actual.modelName());
+                        return ChatResponse.builder().aiMessage(AiMessage.from("ok")).build();
+                    }
+                };
+        var turn = Operation.positional("turn");
+        var operations = new ArrayDeque<>(List.of(turn, retry ? turn.retry() : turn));
+        var model = capture.model(delegate, STUBBED, operations::remove);
+        assertSame(failure, assertThrows(IllegalArgumentException.class, () -> model.chat(INPUT)));
+        assertEquals(2, capture.events().size());
+        assertEquals("ok", model.chat("hello"));
+        var saved = capture.save(root, "merge", SUCCEEDED, INLINE);
+        var events = saved.events();
+        assertEquals(
+                List.of(MODEL_REQUEST, MODEL_ERROR, MODEL_REQUEST, MODEL_RESPONSE),
+                events.stream().map(ExecutionEvent::kind).toList());
+        assertEquals(REDACTED, events.getFirst().payload().availability());
+        assertEquals(ChatPayloads.failure("IllegalArgumentException"), events.get(1).payload());
+        assertEquals(Set.of(2L), saved.requestFingerprints().keySet());
+        var first = events.getFirst().invocation();
+        var second = events.get(2).invocation();
+        assertEquals(retry, first.id().equals(second.id()));
+        assertEquals(retry ? 1 : 0, second.attempt());
+        assertEquals(retry ? 0 : 1, second.position());
+        assertEquals(2, reads.get());
+        assertEquals(2, merges.get());
+        assertEquals(1, calls.get());
+        assertTrue(operations.isEmpty());
+    }
+
+    @Test
+    void unrecordableSetupFailurePreservesOriginalExceptionAndPreventsPublication() {
+        var failure = new IllegalStateException("private details");
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public ChatRequestParameters defaultRequestParameters() {
+                        throw failure;
+                    }
+                };
+        var model = capture.model(delegate, STUBBED, () -> Operation.once("unsafe operation"));
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> model.chat(INPUT)));
+        assertThrows(
+                IllegalStateException.class, () -> capture.save(root, "invalid", FAILED, INLINE));
+    }
+
+    @Test
+    void failureInInheritedRequestConstructionCannotDisappearFromTheRecording() {
+        var model =
+                capture.model(
+                        model(() -> fail("unexpected delegation")),
+                        STUBBED,
+                        () -> Operation.once("turn"));
+        assertThrows(IllegalArgumentException.class, () -> model.chat(List.<ChatMessage>of()));
+        var saved = capture.save(root, "construction", FAILED, INLINE);
+        assertEquals(
+                List.of(MODEL_REQUEST, MODEL_ERROR),
+                saved.events().stream().map(ExecutionEvent::kind).toList());
+        assertTrue(saved.requestFingerprints().isEmpty());
+    }
+
     @Test
     void matchingSeesEffectiveToolAndSamplingDefaultsWithoutApplyingThemTwice() {
         var baseline = sample(0.4, "lookup", INPUT);

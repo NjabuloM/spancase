@@ -61,7 +61,7 @@ final class Bundle {
                         references.add(
                                 new Reference(i + 1, reference, sha(Files.readAllBytes(path))));
                     }
-                    if (complete && event.kind() == ExecutionEvent.Kind.MODEL_REQUEST)
+                    if (RequestInputs.comparable(event))
                         fingerprints.add(
                                 new Fingerprint(i + 1, RequestInputs.fingerprint(event, Set.of())));
                     output.write(EventJson.write(event, reference));
@@ -169,22 +169,7 @@ final class Bundle {
                     if (!m.enabledCategories().contains(CapturePolicy.category(raw.kind()))
                             && !(raw.payload() instanceof Payload.Omitted))
                         throw location.error(RECORDING_INVALID);
-                    var event = policy.apply(raw, false, location);
-                    String stored = hashes.get(number);
-                    if (stored != null) {
-                        if (raw.kind() != ExecutionEvent.Kind.MODEL_REQUEST
-                                || raw.payload().availability() != Payload.Availability.CAPTURED)
-                            throw location.error(RECORDING_INVALID);
-                        // A stricter policy or incompatible profile invalidates stored drift
-                        // evidence.
-                        if (IDENTITY.equals(m.matching())
-                                && event.payload().equals(raw.payload())) {
-                            if (!stored.equals(RequestInputs.fingerprint(event, Set.of())))
-                                throw location.error(RECORDING_INVALID);
-                            usable.put(event.sequence(), stored);
-                        }
-                    }
-                    events.add(event);
+                    events.add(raw);
                 } catch (EventJson.CodecException error) {
                     throw location.codec(error);
                 }
@@ -195,7 +180,27 @@ final class Bundle {
                     directory,
                     refs.isEmpty() ? Set.of(SEAL, STREAM) : Set.of(SEAL, STREAM, PAYLOADS));
             if (!refs.isEmpty()) checkEntries(directory.resolve(PAYLOADS), expected);
+            // Check request/outcome targets before masking could hide conflicting labels.
             EventSequence.validate(events, m.executionId(), context);
+            for (int i = 0; i < events.size(); i++) {
+                var location = context.at(i + 1);
+                var raw = events.get(i);
+                var event = policy.apply(raw, false, location);
+                events.set(i, event);
+                String stored = hashes.get(i + 1);
+                if (stored == null) continue;
+                if (!RequestInputs.comparable(raw)) throw location.error(RECORDING_INVALID);
+                if (!IDENTITY.equals(m.matching())
+                        || !RequestInputs.comparable(event)
+                        || !event.equals(raw)) continue;
+                try {
+                    if (!stored.equals(RequestInputs.fingerprint(event, Set.of())))
+                        throw location.error(RECORDING_INVALID);
+                    usable.put(event.sequence(), stored);
+                } catch (EventJson.CodecException error) {
+                    throw location.codec(error);
+                }
+            }
             return new Recording(
                     m.scenarioId(), m.recordingId(), m.executionId(), m.outcome(), events, usable);
         } catch (RecordingException failure) {
