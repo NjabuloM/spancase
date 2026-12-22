@@ -138,20 +138,22 @@ As an agent developer, I want to record supported agent interactions without cha
 
 ### SPAN-10 — Match requests and report drift
 
+**Status: Complete.** See the [request matching and drift guide](docs/request-matching.md).
+
 As a developer, I want logical matching and explicit drift reports so that changed requests are visible without accidentally selecting the wrong response.
 
 **Depends on:** SPAN-9
 
 **Acceptance criteria**
 
-- Canonicalize model requests and tool arguments according to documented rules.
-- Define which provider and model identifiers, messages, tool definitions, sampling parameters and other model settings contribute to the fingerprint. Version the matching identifiers when changing the current payload-only profile.
-- Decide whether fingerprints represent explicit request settings or effective settings after model defaults are applied. Test changes to supported defaults, including sampling settings and tool definitions. If effective settings cannot be determined reliably, report the comparison as unavailable.
-- Check current privacy restrictions before reusing a fingerprint. If matching identifiers differ or are missing, recompute both fingerprints under the same current rules when complete permitted inputs exist. Otherwise apply the unavailable drift policy.
-- Match model interactions by logical identity and report request fingerprint differences under IGNORE/WARN/FAIL policies (WARN by default).
-- Distinguish unavailable request comparisons from observed drift. Apply the [Section 5.2 drift policies](SPECIFICATION.md#model-drift-policies) without fingerprinting withheld values.
-- Require logical identity, tool name and canonical arguments for tool replay. Reject `PARTIAL` arguments before normalisation and report material mismatches separately.
-- Apply only explicitly configured normalization rules.
+- [x] Canonicalize model requests and tool arguments according to documented rules.
+- [x] Define which provider and model identifiers, messages, tool definitions, sampling parameters and other model settings contribute to the fingerprint. Version the matching identifiers when changing the current payload-only profile.
+- [x] Decide whether fingerprints represent explicit request settings or effective settings after model defaults are applied. Test changes to supported defaults, including sampling settings and tool definitions. If effective settings cannot be determined reliably, report the comparison as unavailable.
+- [x] Check current privacy restrictions before reusing a fingerprint. If matching identifiers differ or are missing, recompute both fingerprints under the same current rules when complete permitted inputs exist. Otherwise apply the unavailable drift policy.
+- [x] Match model interactions by logical identity and report request fingerprint differences under IGNORE/WARN/FAIL policies (WARN by default).
+- [x] Distinguish unavailable request comparisons from observed drift. Apply the [Section 5.2 drift policies](SPECIFICATION.md#model-drift-policies) without fingerprinting withheld values.
+- [x] Require logical identity, tool name and canonical arguments for tool replay. Reject `PARTIAL` arguments before normalisation and report material mismatches separately.
+- [x] Apply only explicitly configured normalization rules.
 
 ### SPAN-11 — Implement safe deterministic replay
 

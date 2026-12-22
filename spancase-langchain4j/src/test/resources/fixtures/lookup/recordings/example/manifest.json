@@ -1,14 +1,14 @@
 {
   "captureState" : "VALID",
-  "createdAt" : "2026-12-22T05:59:09.452302600Z",
+  "createdAt" : "2026-12-22T08:43:28.996429800Z",
   "enabledCategories" : [ "MODEL_REQUEST", "MODEL_RESPONSE", "TOOL_ARGUMENTS", "TOOL_RESULT" ],
   "eventCount" : 6,
   "eventsPath" : "events.jsonl",
-  "eventsSha256" : "34657e6035848358af4b51535a2d923ecce957ec426aace3eb93974103b171e1",
+  "eventsSha256" : "037012dd78ec49c7d2bc479f578947fe8cad7301d8798c650ed51f78bd58bf61",
   "executionId" : "run-1",
   "format" : "spancase",
   "matching" : {
-    "canonicalisationVersion" : "payload-v1",
+    "canonicalisationVersion" : "model-request-v2",
     "normalisationProfile" : "identity",
     "normalisationVersion" : "1"
   },
@@ -20,13 +20,13 @@
   "recordingId" : "example",
   "requestFingerprints" : [ {
     "event" : 1,
-    "sha256" : "48bc4d3ed5d6c90cff47e153adb2d3475862a8f40505108bd3e70a815d05c84a"
+    "sha256" : "3249d7ebd0a56726168b6bdc9c9bae25a88ff6ca1ce7acd26b2f083b41595d2b"
   }, {
     "event" : 5,
-    "sha256" : "4fff5afd49b9c696b8c8177e678e4512661480e17e823f213bb8b7240b806606"
+    "sha256" : "f23397cbdc4fcddc5bdfce4a8fabd246d65fcd6645390c4c9a5853f4638c9805"
   } ],
   "requiredFeatures" : [ ],
   "ruleIds" : [ "mandatory-v1" ],
   "scenarioId" : "lookup",
-  "schemaVersion" : "1.0.0"
+  "schemaVersion" : "1.1.0"
 }

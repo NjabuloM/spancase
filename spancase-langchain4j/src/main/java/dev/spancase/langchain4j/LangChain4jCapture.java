@@ -58,10 +58,23 @@ public final class LangChain4jCapture {
         Objects.requireNonNull(origin);
         Objects.requireNonNull(operation);
         return new ChatModel() {
+            // Let LangChain4j perform its standard parameter merge once and observe the
+            // resulting doChat request. A custom overload owns its merge and must run as-is.
+            private boolean standard(Class<?>... parameters) {
+                try {
+                    return delegate.getClass().getMethod("chat", parameters).getDeclaringClass()
+                            == ChatModel.class;
+                } catch (NoSuchMethodException | SecurityException unknown) {
+                    return false;
+                }
+            }
+
             @Override
             public String chat(String prompt) {
+                if (standard(String.class)) return ChatModel.super.chat(prompt);
                 return observe(
                         null,
+                        false,
                         () -> ChatRequest.builder().messages(UserMessage.from(prompt)).build(),
                         () -> delegate.chat(prompt),
                         Call::textResponse);
@@ -69,8 +82,10 @@ public final class LangChain4jCapture {
 
             @Override
             public ChatResponse chat(ChatMessage... messages) {
+                if (standard(ChatMessage[].class)) return ChatModel.super.chat(messages);
                 return observe(
                         null,
+                        false,
                         () -> ChatRequest.builder().messages(messages).build(),
                         () -> delegate.chat(messages),
                         Call::response);
@@ -78,8 +93,10 @@ public final class LangChain4jCapture {
 
             @Override
             public ChatResponse chat(List<ChatMessage> messages) {
+                if (standard(List.class)) return ChatModel.super.chat(messages);
                 return observe(
                         null,
+                        false,
                         () -> ChatRequest.builder().messages(messages).build(),
                         () -> delegate.chat(messages),
                         Call::response);
@@ -87,36 +104,54 @@ public final class LangChain4jCapture {
 
             @Override
             public ChatResponse chat(ChatRequest request) {
-                return observe(request, () -> delegate.chat(request));
+                if (standard(ChatRequest.class)) return ChatModel.super.chat(request);
+                return observe(
+                        request.modelName(),
+                        false,
+                        () -> request,
+                        () -> delegate.chat(request),
+                        Call::response);
             }
 
             @Override
             public ChatResponse chat(ChatRequest request, ChatRequestOptions options) {
-                return observe(request, () -> delegate.chat(request, options));
+                if (standard(ChatRequest.class, ChatRequestOptions.class))
+                    return ChatModel.super.chat(request, options);
+                return observe(
+                        request.modelName(),
+                        false,
+                        () -> request,
+                        () -> delegate.chat(request, options),
+                        Call::response);
             }
 
             @Override
             public ChatResponse doChat(ChatRequest request) {
-                return observe(request, () -> delegate.doChat(request));
-            }
-
-            private ChatResponse observe(ChatRequest request, Supplier<ChatResponse> call) {
-                return observe(request.modelName(), () -> request, call, Call::response);
+                return observe(
+                        request.modelName(),
+                        true,
+                        () -> request,
+                        () -> delegate.doChat(request),
+                        Call::response);
             }
 
             private <T> T observe(
                     String name,
+                    boolean effective,
                     Supplier<ChatRequest> request,
                     Supplier<T> call,
                     BiFunction<Call, T, T> finish) {
-                if (name == null) name = delegate.defaultRequestParameters().modelName();
-                var target = new Model(delegate.provider().name(), policy.optionalLabel(name));
+                var target =
+                        new Model(
+                                delegate.provider().name(),
+                                policy.optionalLabel(name),
+                                effective ? "effective-v1" : null);
                 return invoke(
                         operation,
                         origin,
                         target,
                         null,
-                        () -> payloads.request(request.get()),
+                        () -> payloads.request(request.get(), effective),
                         call,
                         finish);
             }

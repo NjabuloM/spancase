@@ -52,11 +52,16 @@ public record ExecutionEvent(
 
     public sealed interface Target permits Model, Tool {}
 
-    /** Provider and model labels are optional when unavailable at the interception boundary. */
-    public record Model(String provider, String name) implements Target {
+    /** The optional input profile describes which settings an adapter was able to observe. */
+    public record Model(String provider, String name, String inputProfile) implements Target {
+        public Model(String provider, String name) {
+            this(provider, name, null);
+        }
+
         public Model {
             if (provider != null) EventText.label(provider);
             if (name != null) EventText.label(name);
+            if (inputProfile != null) EventText.label(inputProfile);
         }
     }
 

@@ -4,7 +4,7 @@
 
 SpanCase is a Java-first agent testing framework for deterministic replay, executable behavioural contracts and regression analysis. OpenTelemetry interoperability is optional.
 
-Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md) and [recording storage and validation](docs/recording-storage.md). The [LangChain4j adapter](docs/langchain4j-capture.md) records sequential, non-streaming model and tool interactions. Replay and contracts are still planned. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
+Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md), [recording storage and validation](docs/recording-storage.md) and [request matching with drift reports](docs/request-matching.md). The [LangChain4j adapter](docs/langchain4j-capture.md) records sequential, non-streaming model and tool interactions. Replay and contracts are still planned. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
 
 ## Build
 

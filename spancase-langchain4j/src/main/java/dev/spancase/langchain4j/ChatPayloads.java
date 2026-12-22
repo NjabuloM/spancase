@@ -6,6 +6,7 @@ import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.*;
 import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.request.DefaultChatRequestParameters;
 import dev.langchain4j.model.chat.request.json.*;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.spancase.core.event.EventJson;
@@ -29,7 +30,7 @@ final class ChatPayloads {
         this.policy = policy;
     }
 
-    Payload request(ChatRequest request) {
+    Payload request(ChatRequest request, boolean effective) {
         var fields = new HashMap<String, Payload>();
         fields.put("messages", array(request.messages(), this::message));
         if (request.toolSpecifications() != null && !request.toolSpecifications().isEmpty())
@@ -53,7 +54,11 @@ final class ChatPayloads {
                 fields.put("schema", schema(format.jsonSchema().rootElement(), 0));
             }
         }
-        return new ObjectValue(fields, Set.of());
+        // Unknown provider extensions and opaque chat overrides can change the effective
+        // request. Preserve visible evidence but never fingerprint it as a complete input.
+        boolean supported =
+                effective && request.parameters().getClass() == DefaultChatRequestParameters.class;
+        return new ObjectValue(fields, supported ? Set.of() : Set.of("withheld"));
     }
 
     private Payload specification(ToolSpecification tool) {

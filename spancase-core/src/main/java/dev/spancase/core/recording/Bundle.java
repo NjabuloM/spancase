@@ -14,8 +14,6 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.file.*;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
 
@@ -64,7 +62,8 @@ final class Bundle {
                                 new Reference(i + 1, reference, sha(Files.readAllBytes(path))));
                     }
                     if (complete && event.kind() == ExecutionEvent.Kind.MODEL_REQUEST)
-                        fingerprints.add(new Fingerprint(i + 1, fingerprint(payload)));
+                        fingerprints.add(
+                                new Fingerprint(i + 1, RequestInputs.fingerprint(event, Set.of())));
                     output.write(EventJson.write(event, reference));
                     output.write('\n');
                 } catch (EventJson.CodecException failure) {
@@ -180,7 +179,7 @@ final class Bundle {
                         // evidence.
                         if (IDENTITY.equals(m.matching())
                                 && event.payload().equals(raw.payload())) {
-                            if (!stored.equals(fingerprint(event.payload())))
+                            if (!stored.equals(RequestInputs.fingerprint(event, Set.of())))
                                 throw location.error(RECORDING_INVALID);
                             usable.put(event.sequence(), stored);
                         }
@@ -255,18 +254,6 @@ final class Bundle {
             return UTF_8.newDecoder().decode(bytes).toString();
         } catch (CharacterCodingException failure) {
             throw context.error(RECORDING_INVALID);
-        }
-    }
-
-    private static String fingerprint(Payload payload) {
-        return sha(EventJson.writePayload(payload).getBytes(UTF_8));
-    }
-
-    private static String sha(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
         }
     }
 }

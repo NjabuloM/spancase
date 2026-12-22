@@ -385,9 +385,16 @@ class ReferenceAgentTest {
         assertEquals(saved, loaded);
         assertEquals(capture.events(), loaded.events());
         var events = loaded.events();
-        var example =
-                new RecordingStore(Path.of("src/test/resources/fixtures"), "lookup", FULL)
-                        .load("example");
+        var fixtures = new RecordingStore(Path.of("src/test/resources/fixtures"), "lookup", FULL);
+        var example = fixtures.load("example");
+        var matcher = fixtures.matcher("example");
+        for (var event : events) {
+            if (event.kind() == MODEL_REQUEST || event.kind() == TOOL_CALL) {
+                var match = matcher.match(event);
+                assertEquals(event.sequence(), match.recordedSequence());
+                assertEquals(RequestMatcher.Comparison.EQUAL, match.comparison());
+            }
+        }
         assertEquals(example.requestFingerprints(), loaded.requestFingerprints());
         assertEquals(example.events().size(), events.size());
         for (int i = 0; i < events.size(); i++) {

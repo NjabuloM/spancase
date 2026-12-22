@@ -54,7 +54,7 @@ Under `fixtures/lookup/recordings/review-1/`, the store writes these files.
 
 `N` is the one-based event line. The reference in an event, for example `{"reference":"payloads/2.txt"}`, must match its manifest entry. Incomplete payload trees remain inline so each unavailable field retains its reason. External values follow the same [codec limits](ADR/ADR-001-execution-event-model.md#codec-limits). Preserve the [Git attributes](../.gitattributes) when moving fixtures to another repository.
 
-Only a complete, permitted model request gets a fingerprint. The initial identity profile uses SHA-256 of the canonical payload wrapper. The manifest records the canonicalisation, normalisation profile and normalisation version. Missing or different matching identifiers and newly withheld inputs make old fingerprints unusable. The recording exposes usable fingerprints by event sequence for later drift checks.
+Only a complete, permitted model request gets a fingerprint. The `model-request-v2` profile hashes input coverage, provider, model and canonical payload using SHA-256. The manifest records the canonicalisation, normalisation profile and normalisation version. The recording exposes compatible fingerprints by event sequence after current privacy checks. The [request matcher](request-matching.md) can recompute older fingerprints when both sides still have complete, comparable evidence.
 
 ## Validation and publication
 

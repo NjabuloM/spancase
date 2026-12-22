@@ -217,7 +217,7 @@ class RecordingStoreTest {
     void newerMinorMayExtendReferencesButCannotSupplyCompetingPayloadForms() throws Exception {
         var store = store(root);
         var original = store.record("one", "run", SUCCEEDED, pair("run"), EXTERNAL);
-        var data = seal().put("schemaVersion", "1.1.0");
+        var data = seal().put("schemaVersion", "1.2.0");
         String stream = Files.readString(stream());
         String extended =
                 stream.replace("\"reference\":", "\"displayHint\":\"plain-text\",\"reference\":");

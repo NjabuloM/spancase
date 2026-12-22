@@ -1,6 +1,6 @@
 # Recording a LangChain4j execution
 
-The [LangChain4j 1.25.0 adapter](../spancase-langchain4j/src/main/java/dev/spancase/langchain4j/LangChain4jCapture.java) decorates a synchronous `ChatModel` and each `ToolExecutor` for one sequential execution. It forwards each synchronous overload, including `chat(String)`, `chat(ChatMessage...)` and `chat(List<ChatMessage>)`, to the same method on the delegate. The original requests, options, memory ID and invocation context reach the delegates. The application decides when to publish and whether the overall execution succeeded.
+The [LangChain4j 1.25.0 adapter](../spancase-langchain4j/src/main/java/dev/spancase/langchain4j/LangChain4jCapture.java) decorates a synchronous `ChatModel` and each `ToolExecutor` for one sequential execution. Inherited `chat` overloads use LangChain4j's standard parameter merge and capture the resulting request at `doChat`. Custom overloads receive the original arguments and options directly. Tool calls preserve the memory ID and invocation context. The application decides when to publish and whether the overall execution succeeded.
 
 ## Run the reference agent
 
@@ -42,7 +42,7 @@ Use a fresh recording ID for each candidate. After a delegate throws, the applic
 
 The two-argument constructor records metadata only. Pass a [CapturePolicy](recording-storage.md#configure-capture) as the third argument to allow payloads. Review `policy.enabled()` before running. The reference test shows the exact approved keys for the synthetic fixture.
 
-- Requests include text messages, tool definitions and supported explicit request settings. The numeric `outputLimit` field is LangChain4j's `maxOutputTokens`. Provider and safe requested or default model names are event metadata. Provider-specific settings and arbitrary attributes are excluded. The current request fingerprint can miss changes to defaults applied inside the delegate. [SPAN-10](../BACKLOG.md#span-10--match-requests-and-report-drift) tracks this limitation.
+- Requests include text messages, tool definitions and supported effective settings. The numeric `outputLimit` field is LangChain4j's `maxOutputTokens`. The adapter records the provider and safe model name as metadata. For standard parameters, [drift checks](request-matching.md#fingerprint-inputs) include defaults after request overrides. Opaque `chat` overrides and provider-specific parameter classes leave incomplete evidence, so comparison is unavailable. Arbitrary attributes are excluded.
 - Responses include the assistant message and, when permitted, structured tool requests with their original call IDs. Approve `message`, `messages`, `role`, `content` and the nested keys you need. Retaining tool arguments in a response requires both model response and tool argument capture. The same category checks apply to subsequent prompts.
 - Tool arguments must be JSON objects. Tool results can be text or structured JSON objects and arrays. The adapter parses JSON before filtering, including dynamic keys. Duplicate keys, malformed structured input and unsupported content are withheld. JSON formatting is lost in conversion.
 - Thrown failures record the exception type under `failureType` when enabled. An executor returning `isError()` produces `TOOL_ERROR` with type `ToolReportedError`. Exception messages, stack traces and raw reported errors are excluded.
@@ -60,7 +60,7 @@ Metadata-only capture leaves the result untouched and observes only the executor
 
 ## Identity and scope
 
-Declare the source of each delegate explicitly. Use `LIVE` for actual execution, `STUBBED` for a fake and `RECORDED` for a delegate supplying recorded data. These labels describe provenance. The adapter always invokes the supplied delegate. Matching and replay substitution are separate backlog stories.
+Declare the source of each delegate explicitly. Use `LIVE` for actual execution, `STUBBED` for a fake and `RECORDED` for a delegate supplying recorded data. These labels describe provenance. The adapter always invokes the supplied delegate. Use the [request matcher](request-matching.md) to compare observations with a recording. Replay substitution is planned in SPAN-11.
 
 The operation supplier runs once per intercepted call. Follow [ADR-002](ADR/ADR-002-request-identity-and-replay-matching.md) when selecting a policy.
 

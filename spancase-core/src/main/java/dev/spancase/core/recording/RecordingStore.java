@@ -106,6 +106,16 @@ public final class RecordingStore {
         }
     }
 
+    /** Open a fresh matcher for one incoming execution. Model drift warns by default. */
+    public RequestMatcher matcher(String recordingId) {
+        return matcher(recordingId, RequestMatcher.DriftPolicy.WARN, Normalization.NONE);
+    }
+
+    public RequestMatcher matcher(
+            String recordingId, RequestMatcher.DriftPolicy drift, Normalization normalization) {
+        return new RequestMatcher(load(recordingId), policy, drift, normalization);
+    }
+
     /**
      * Structural promotion gate. Contract re-evaluation and pointer installation belong to update.
      */

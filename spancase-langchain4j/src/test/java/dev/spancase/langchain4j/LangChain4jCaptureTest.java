@@ -9,6 +9,7 @@ import static dev.spancase.core.recording.RecordingStore.Storage.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
+import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.*;
 import dev.langchain4j.invocation.InvocationContext;
 import dev.langchain4j.model.ModelProvider;
@@ -46,6 +47,8 @@ class LangChain4jCaptureTest {
                             "id",
                             "modelName",
                             "temperature",
+                            "tools",
+                            "description",
                             "outputLimit",
                             "password",
                             "items"),
@@ -114,6 +117,15 @@ class LangChain4jCaptureTest {
         assertSame(listResponse, decorated.chat(list));
         assertEquals(3, count.get());
         var saved = capture.save(root, "overloads", SUCCEEDED, INLINE);
+        assertTrue(saved.requestFingerprints().isEmpty());
+        assertEquals(PARTIAL, saved.events().getFirst().payload().availability());
+        var comparison =
+                new RecordingStore(root, "demo", FULL)
+                        .matcher("overloads")
+                        .match(saved.events().getFirst());
+        assertEquals(
+                RequestMatcher.Code.MODEL_REQUEST_DRIFT_UNAVAILABLE,
+                comparison.warning().orElseThrow().code());
         var expected = List.of("hi", "custom", "array", "array response", "list", "list response");
         assertEquals(expected.size(), saved.events().size());
         for (int i = 0; i < expected.size(); i++) {
@@ -123,6 +135,55 @@ class LangChain4jCaptureTest {
                     EventJson.writePayload(event.payload())
                             .contains("\"" + expected.get(i) + "\""));
         }
+    }
+
+    @Test
+    void matchingSeesEffectiveToolAndSamplingDefaultsWithoutApplyingThemTwice() {
+        var baseline = sample(0.4, "lookup", INPUT);
+        baseline.save(root, "defaults", SUCCEEDED, INLINE);
+        var store = new RecordingStore(root, "demo", FULL);
+        var recorded = store.load("defaults");
+        assertEquals(Set.of(0L), recorded.requestFingerprints().keySet());
+        for (var changed : List.of(sample(0.9, "lookup", INPUT), sample(0.4, "search", INPUT))) {
+            var match = store.matcher("defaults").match(changed.events().getFirst());
+            assertEquals(
+                    RequestMatcher.Code.MODEL_REQUEST_DRIFT, match.warning().orElseThrow().code());
+        }
+        var explicit = sample(0.9, "lookup", INPUT.toBuilder().temperature(0.4).build());
+        assertEquals(
+                RequestMatcher.Comparison.EQUAL,
+                store.matcher("defaults").match(explicit.events().getFirst()).comparison());
+    }
+
+    private static LangChain4jCapture sample(
+            double temperature, String tool, ChatRequest explicit) {
+        var run = new LangChain4jCapture("demo", "run", FULL);
+        var defaultsRead = new AtomicInteger();
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public ChatRequestParameters defaultRequestParameters() {
+                        defaultsRead.incrementAndGet();
+                        return ChatRequestParameters.builder()
+                                .temperature(temperature)
+                                .toolSpecifications(ToolSpecification.builder().name(tool).build())
+                                .build();
+                    }
+
+                    @Override
+                    public ChatResponse doChat(ChatRequest actual) {
+                        assertEquals(
+                                explicit.temperature() == null
+                                        ? temperature
+                                        : explicit.temperature(),
+                                actual.temperature());
+                        assertEquals(tool, actual.toolSpecifications().getFirst().name());
+                        return ChatResponse.builder().aiMessage(AiMessage.from("answer")).build();
+                    }
+                };
+        run.model(delegate, STUBBED, () -> Operation.once("plan")).chat(explicit);
+        assertEquals(1, defaultsRead.get());
+        return run;
     }
 
     @Test
@@ -145,10 +206,14 @@ class LangChain4jCaptureTest {
         model.chat(INPUT.toBuilder().temperature(0.25).maxOutputTokens(80).build());
         model.chat(INPUT.toBuilder().modelName("org/model").build());
         var events = capture.save(root, "defaults", SUCCEEDED, INLINE).events();
-        assertEquals(new ExecutionEvent.Model("OTHER", "small"), events.getFirst().target());
-        assertEquals(new ExecutionEvent.Model("OTHER", null), events.get(2).target());
+        assertEquals(
+                new ExecutionEvent.Model("OTHER", "small", "effective-v1"),
+                events.getFirst().target());
+        assertEquals(
+                new ExecutionEvent.Model("OTHER", null, "effective-v1"), events.get(2).target());
         var request = (ObjectValue) events.getFirst().payload();
         assertEquals(CAPTURED, request.availability());
+        assertEquals(new Scalar("small"), request.fields().get("modelName"));
         assertEquals(new Scalar(80), request.fields().get("outputLimit"));
         assertEquals(
                 new Scalar(new java.math.BigDecimal("0.25")), request.fields().get("temperature"));

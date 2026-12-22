@@ -157,6 +157,7 @@ public final class CapturePolicy {
                 case ExecutionEvent.Model model -> {
                     requireLabel(model.name(), context);
                     requireLabel(model.provider(), context);
+                    requireLabel(model.inputProfile(), context);
                 }
                 case ExecutionEvent.Tool tool -> requireLabel(tool.name(), context);
                 case null -> {}
