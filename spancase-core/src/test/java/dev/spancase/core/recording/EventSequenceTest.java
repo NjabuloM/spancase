@@ -8,17 +8,73 @@ import static dev.spancase.core.recording.RecordingStoreTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.spancase.core.event.ExecutionEvent;
+import dev.spancase.core.event.ExecutionEvent.Model;
 import dev.spancase.core.event.Invocation;
 import dev.spancase.core.event.Payload.Scalar;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class EventSequenceTest {
     @TempDir Path root;
+    private static final Model A = new Model("OTHER", "internal-A", "effective-v1");
+    private static final Model B = new Model("OTHER", "internal-B", "effective-v1");
+    private static final Model UNKNOWN = new Model(null, null);
+
+    @Test
+    void maskingCannotHideConflictingTargetsBeforePublication() {
+        var masked =
+                new CapturePolicy(
+                        ALL.enabled(), Set.of(), Map.of(), Set.of(), Map.of("hide", "internal-"));
+        var store = new RecordingStore(root, "demo", masked);
+        var turn = new Invocation("m", null, "turn", null, null, 0);
+        for (var outcome : List.of(MODEL_RESPONSE, MODEL_ERROR)) {
+            var events =
+                    List.of(
+                            observation(0, MODEL_REQUEST, turn, A),
+                            observation(1, outcome, turn, B));
+            var error =
+                    fails(
+                            RECORDING_INVALID,
+                            () -> store.record("pair", "run", SUCCEEDED, events, INLINE));
+            assertEquals(2, error.eventNumber());
+            assertFalse(error.getMessage().contains("internal-"));
+        }
+        var error =
+                fails(
+                        RECORDING_INVALID,
+                        () ->
+                                store.record(
+                                        "retry",
+                                        "run",
+                                        SUCCEEDED,
+                                        attempts(A, UNKNOWN, B),
+                                        INLINE));
+        assertEquals(5, error.eventNumber());
+        assertFalse(Files.exists(root.resolve("demo")));
+    }
+
+    @Test
+    void retriesKeepTheFirstResolvedTargetAcrossSetupFailures() {
+        accept("initial", attempts(UNKNOWN, UNKNOWN, B));
+        accept("same", attempts(A, UNKNOWN, UNKNOWN, A));
+        reject(attempts(A, B), 3);
+        reject(attempts(A, UNKNOWN, B), 5);
+        reject(attempts(UNKNOWN, A, UNKNOWN, UNKNOWN, B), 9);
+    }
+
+    private static List<ExecutionEvent> attempts(Model... targets) {
+        var events = new ArrayList<ExecutionEvent>();
+        for (int i = 0; i < targets.length; i++) {
+            var turn = new Invocation("m", null, "turn", null, null, i);
+            var outcome = i == targets.length - 1 ? MODEL_RESPONSE : MODEL_ERROR;
+            events.add(observation(2 * i, MODEL_REQUEST, turn, targets[i]));
+            events.add(observation(2 * i + 1, outcome, turn, targets[i]));
+        }
+        return events;
+    }
 
     @Test
     void modelErrorsAndPendingRequestsCannotSpawnTools() {
@@ -145,6 +201,11 @@ class EventSequenceTest {
 
     private static ExecutionEvent observation(
             int index, ExecutionEvent.Kind kind, Invocation invocation) {
+        return observation(index, kind, invocation, null);
+    }
+
+    private static ExecutionEvent observation(
+            int index, ExecutionEvent.Kind kind, Invocation invocation, Model model) {
         var e = event("run", index, kind, new Scalar("value"));
         return new ExecutionEvent(
                 e.scenarioId(),
@@ -154,7 +215,7 @@ class EventSequenceTest {
                 invocation,
                 kind,
                 e.provenance(),
-                e.target(),
+                model == null ? e.target() : model,
                 e.timestamp(),
                 null,
                 null,

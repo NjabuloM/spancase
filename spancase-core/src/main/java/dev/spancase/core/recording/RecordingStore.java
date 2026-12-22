@@ -60,9 +60,11 @@ public final class RecordingStore {
                 || events == null
                 || storage == null) throw context.error(RECORDING_INCOMPLETE);
         policy.requireLabel(executionId, context);
-        var approved = new ArrayList<ExecutionEvent>();
-        for (var event : events)
-            approved.add(policy.apply(event, true, context.at(approved.size() + 1)));
+        // Validate one snapshot before masking can make conflicting targets look identical.
+        var approved = new ArrayList<>(events);
+        EventSequence.validate(approved, executionId, context);
+        for (int i = 0; i < approved.size(); i++)
+            approved.set(i, policy.apply(approved.get(i), true, context.at(i + 1)));
         EventSequence.validate(approved, executionId, context);
 
         Path stage = null;

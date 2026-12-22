@@ -20,6 +20,7 @@ import dev.langchain4j.service.tool.*;
 import dev.spancase.core.event.*;
 import dev.spancase.core.event.Payload.*;
 import dev.spancase.core.recording.*;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -27,6 +28,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -190,6 +192,92 @@ class LangChain4jCaptureTest {
         assertEquals(2, merges.get());
         assertEquals(1, calls.get());
         assertTrue(operations.isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "false, true, internal-B, false",
+        "true, false, internal-B, false",
+        "true, true, internal-B, false",
+        "true, true, internal-A, true",
+        "false, true, internal-A, true"
+    })
+    void retryChecksTheEstablishedModelBeforeDelegationAndMasking(
+            boolean mask, boolean setupFailure, String lastName, boolean allowed) throws Exception {
+        var policy =
+                mask
+                        ? new CapturePolicy(
+                                FULL.enabled(),
+                                Set.of(
+                                        "modelName",
+                                        "messages",
+                                        "role",
+                                        "content",
+                                        "failureType",
+                                        "message"),
+                                Map.of(),
+                                Set.of(),
+                                Map.of("hide", "internal-"))
+                        : FULL;
+        var run = new LangChain4jCapture("demo", "run", policy);
+        var turn = Operation.once("turn");
+        var delegates = new AtomicInteger();
+        var first =
+                run.model(
+                        model(
+                                () -> {
+                                    delegates.incrementAndGet();
+                                    throw new IllegalArgumentException("first attempt");
+                                }),
+                        STUBBED,
+                        () -> turn);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> first.chat(INPUT.toBuilder().modelName("internal-A").build()));
+        if (setupFailure) {
+            var setup =
+                    run.model(
+                            new ChatModel() {
+                                @Override
+                                public ChatRequestParameters defaultRequestParameters() {
+                                    throw new IllegalArgumentException("setup");
+                                }
+                            },
+                            STUBBED,
+                            turn::retry);
+            assertThrows(IllegalArgumentException.class, () -> setup.chat(INPUT));
+        }
+        var last =
+                run.model(
+                        model(
+                                () -> {
+                                    delegates.incrementAndGet();
+                                    return AiMessage.from("ok");
+                                }),
+                        STUBBED,
+                        turn::retry);
+        var request = INPUT.toBuilder().modelName(lastName).build();
+        if (allowed) {
+            assertEquals("ok", last.chat(request).aiMessage().text());
+            assertEquals(2, delegates.get());
+            var saved = run.save(root, "retry", SUCCEEDED, INLINE);
+            assertEquals(2, saved.events().getLast().invocation().attempt());
+            if (mask) {
+                assertTrue(saved.requestFingerprints().isEmpty());
+                assertFalse(
+                        Files.readString(root.resolve("demo/recordings/retry/events.jsonl"))
+                                .contains("internal-"));
+            }
+        } else {
+            var error = assertThrows(IllegalStateException.class, () -> last.chat(request));
+            assertFalse(error.getMessage().contains("internal-"));
+            assertEquals(1, delegates.get());
+            assertThrows(
+                    IllegalStateException.class, () -> run.save(root, "invalid", FAILED, INLINE));
+        }
+        if (mask)
+            for (var event : run.events())
+                assertFalse(EventJson.write(event).contains("internal-"));
     }
 
     @Test

@@ -60,7 +60,9 @@ Only a complete, permitted model request gets a fingerprint. The `model-request-
 
 Each tool call needs a successful model response from its parent before the call begins. For repeated operations under one parent, use distinct stable keys throughout or consecutive positions starting at zero. Each parent and operation has its own sequence. Grouped retries retain the original address and do not advance the position. A successful retry can supply the parent response for a tool call.
 
-The store validates scenario and execution IDs, event ordering, unique identities, parent links and paired attempts. It writes a temporary sibling, closes the event and payload files, hashes their exact bytes, writes the manifest last and reads the staged bundle back. Both the real-directory JVM mutex and exclusive file lock cover the destination check and atomic move. Keep the shared lock file in place. Cooperating writers are required. See [ADR-004](ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock).
+The store validates scenario and execution IDs, event ordering, unique identities, parent links and paired attempts both before and after applying privacy rules. A request and its outcome must agree on the target even if masking would hide the difference. The first resolved target applies throughout a retry group, including across setup failures.
+
+Only approved events reach staging. The store writes a temporary sibling, closes the event and payload files, hashes their exact bytes, writes the manifest last and reads the staged bundle back. Both the real-directory JVM mutex and exclusive file lock cover the destination check and atomic move. Keep the shared lock file in place. Cooperating writers are required. See [ADR-004](ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock).
 
 Each load verifies the sealed bundle afresh. A digest detects differences relative to the manifest. It cannot authenticate a bundle whose manifest was also replaced. The current store holds a recording and its event stream in memory, so use it for bounded test fixtures.
 

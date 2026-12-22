@@ -3,6 +3,7 @@ package dev.spancase.core.event;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * One observation at the adapter boundary. IDs and sequence are assigned once by the recorder.
@@ -51,12 +52,14 @@ public record ExecutionEvent(
     }
 
     public sealed interface Target permits Model, Tool {
-        /** A failed model setup may have produced no target metadata for this attempt. */
-        default boolean permitsRetry(Target next) {
-            return equals(next)
-                    || (this instanceof Model previous
-                            && next instanceof Model model
-                            && (previous.unresolved() || model.unresolved()));
+        /** Return the target to retain for the group, or empty if the retry conflicts. */
+        default Optional<Target> retryTarget(Target next) {
+            if (equals(next)) return Optional.of(this);
+            if (this instanceof Model established && next instanceof Model attempt) {
+                if (established.unresolved()) return Optional.of(attempt);
+                if (attempt.unresolved()) return Optional.of(established);
+            }
+            return Optional.empty();
         }
     }
 
@@ -78,7 +81,7 @@ public record ExecutionEvent(
         }
 
         private boolean unresolved() {
-            return provider == null && name == null && inputProfile == null;
+            return !metadataWithheld && provider == null && name == null && inputProfile == null;
         }
     }
 

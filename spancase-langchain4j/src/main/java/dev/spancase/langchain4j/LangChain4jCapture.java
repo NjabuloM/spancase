@@ -70,9 +70,13 @@ public final class LangChain4jCapture {
                 this.selected = selected;
             }
 
-            private void start(Model target, Supplier<Payload> input) {
+            private void start(
+                    String provider, String name, String profile, Supplier<Payload> input) {
                 try {
-                    var invocation = invocations.start(selected, target, null);
+                    // Resolve retries against the actual model before masking its labels.
+                    var invocation =
+                            invocations.start(selected, new Model(provider, name, profile), null);
+                    var target = policy.modelTarget(provider, name, profile);
                     call = new Call(invocation, origin, target, null, startNanos);
                     record(invocation, origin, target, MODEL_REQUEST, input, timestamp, null);
                 } catch (RuntimeException | Error failure) {
@@ -82,12 +86,11 @@ public final class LangChain4jCapture {
             }
 
             private void request(String name, boolean effective, Supplier<ChatRequest> source) {
-                var target =
-                        policy.modelTarget(
-                                delegate.provider().name(),
-                                name,
-                                effective ? "effective-v1" : null);
-                start(target, () -> payloads.request(source.get(), effective));
+                start(
+                        delegate.provider().name(),
+                        name,
+                        effective ? "effective-v1" : null,
+                        () -> payloads.request(source.get(), effective));
             }
 
             <T> T execute(Function<ChatModel, T> action) {
@@ -98,8 +101,7 @@ public final class LangChain4jCapture {
                     try {
                         if (state == State.BUSY) {
                             // No effective request exists if construction or merging failed.
-                            if (call == null)
-                                start(new Model(null, null), () -> ChatPayloads.WITHHELD);
+                            if (call == null) start(null, null, null, () -> ChatPayloads.WITHHELD);
                             call.fail(failure);
                         }
                     } catch (RuntimeException | Error captureFailure) {
@@ -308,7 +310,7 @@ public final class LangChain4jCapture {
         var recording =
                 new RecordingStore(root, scenarioId, policy)
                         .record(recordingId, executionId, outcome, events(), storage);
-        invocations.closeResponse();
+        invocations.close();
         state = State.PUBLISHED;
         return recording;
     }
@@ -326,7 +328,7 @@ public final class LangChain4jCapture {
     private void invalidate() {
         state = State.INVALID;
         pendingResults.clear();
-        invocations.closeResponse();
+        invocations.close();
     }
 
     // BUSY covers a synchronous delegate or supplier, independent of unread sibling results.
@@ -498,6 +500,7 @@ public final class LangChain4jCapture {
                         null,
                         payload);
         events.add(policy.capture(event));
-        if (kind == MODEL_ERROR || kind == TOOL_ERROR) invocations.failed(invocation, target);
+        if (kind != MODEL_REQUEST && kind != TOOL_CALL)
+            invocations.complete(invocation, kind == MODEL_ERROR || kind == TOOL_ERROR);
     }
 }
