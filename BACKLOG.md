@@ -123,16 +123,18 @@ Use `RecordingException.code()` to distinguish invalid data, exceeded limits and
 
 ### SPAN-9 — Capture LangChain4j model and tool interactions
 
+**Status: Complete.** See the [capture guide and reference fixture](docs/langchain4j-capture.md).
+
 As an agent developer, I want to record supported agent interactions without changing application behavior so that I can create replay fixtures.
 
 **Depends on:** SPAN-6, SPAN-7, SPAN-8
 
 **Acceptance criteria**
 
-- Capture non-streaming model requests/responses and tool invocation arguments/results/failures.
-- Preserve logical identity and parent-child relationships established in SPAN-3.
-- Mark live, recorded and stubbed event origins accurately.
-- Demonstrate a fixture with the reference agent.
+- [x] Capture non-streaming model requests/responses and tool invocation arguments/results/failures.
+- [x] Preserve logical identity and parent-child relationships established in SPAN-3.
+- [x] Mark live, recorded and stubbed event origins accurately.
+- [x] Demonstrate a fixture with the reference agent.
 
 ### SPAN-10 — Match requests and report drift
 
@@ -144,6 +146,7 @@ As a developer, I want logical matching and explicit drift reports so that chang
 
 - Canonicalize model requests and tool arguments according to documented rules.
 - Define which provider and model identifiers, messages, tool definitions, sampling parameters and other model settings contribute to the fingerprint. Version the matching identifiers when changing the current payload-only profile.
+- Decide whether fingerprints represent explicit request settings or effective settings after model defaults are applied. Test changes to supported defaults, including sampling settings and tool definitions. If effective settings cannot be determined reliably, report the comparison as unavailable.
 - Check current privacy restrictions before reusing a fingerprint. If matching identifiers differ or are missing, recompute both fingerprints under the same current rules when complete permitted inputs exist. Otherwise apply the unavailable drift policy.
 - Match model interactions by logical identity and report request fingerprint differences under IGNORE/WARN/FAIL policies (WARN by default).
 - Distinguish unavailable request comparisons from observed drift. Apply the [Section 5.2 drift policies](SPECIFICATION.md#model-drift-policies) without fingerprinting withheld values.

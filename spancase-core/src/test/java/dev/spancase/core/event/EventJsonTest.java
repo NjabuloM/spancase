@@ -30,6 +30,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class EventJsonTest {
+    @Test
+    void plainJsonFromAdaptersTreatsControlNamesAsDataAndRejectsAmbiguity() {
+        var value = EventJson.parseValue("{\"omitted\":[null,true,0.123456789012345678901]}");
+        var decimal = new Scalar(new BigDecimal("0.123456789012345678901"));
+        var items = new ArrayValue(List.of(new Scalar(null), new Scalar(true), decimal));
+        assertEquals(new ObjectValue(Map.of("omitted", items), Set.of()), value);
+        for (var invalid : List.of("", "{\"x\":1,\"x\":2}", "{} {}", "private")) {
+            var error =
+                    assertThrows(
+                            EventJson.CodecException.class, () -> EventJson.parseValue(invalid));
+            assertNull(error.getCause());
+            assertFalse(error.getMessage().contains("private"));
+        }
+    }
+
     private static final Invocation TURN = new Invocation("m", null, "turn", "lookup", null, 0);
     private static final Model MODEL = new Model("example", "small");
     private static final Tool TOOL = new Tool("lookup");

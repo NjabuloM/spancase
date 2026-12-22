@@ -99,7 +99,24 @@ final class PayloadJson {
         }
         if (node.has("redacted")) return new Redacted(text(node, "redacted"));
         if (node.has("omitted")) return new Omitted(text(node, "omitted"));
-        JsonNode value = node.get("value");
+        return scalar(node.get("value"));
+    }
+
+    static Payload value(JsonNode node) {
+        if (node.isObject()) {
+            Map<String, Payload> fields = new HashMap<>();
+            node.properties().forEach(entry -> fields.put(entry.getKey(), value(entry.getValue())));
+            return new ObjectValue(fields, Set.of());
+        }
+        if (node.isArray()) {
+            List<Payload> items = new ArrayList<>();
+            for (JsonNode item : node) items.add(value(item));
+            return new ArrayValue(items);
+        }
+        return scalar(node);
+    }
+
+    private static Payload scalar(JsonNode value) {
         return switch (value.getNodeType()) {
             case NULL -> new Scalar(null);
             case STRING -> new Scalar(value.textValue());

@@ -180,6 +180,17 @@ public final class EventJson {
         return read(json, schemaVersion, requiredFeatures, null, null);
     }
 
+    /** Parse ordinary JSON from an adapter. All keys are data, including payload wrapper names. */
+    public static Payload parseValue(String json) {
+        try (JsonParser parser = new LimitedParser(JSON.createParser(json))) {
+            return PayloadJson.value(JSON.readTree(parser));
+        } catch (StreamConstraintsException ignored) {
+            throw tooLarge();
+        } catch (IOException | RuntimeException ignored) {
+            throw invalid();
+        }
+    }
+
     public static Payload readPayload(String json) {
         try (JsonParser parser = new LimitedParser(JSON.createParser(json))) {
             Payload payload = PayloadJson.read(JSON.readTree(parser));

@@ -105,12 +105,27 @@ public final class CapturePolicy {
     }
 
     void requireLabel(String label, Context context) {
-        try {
-            if (label != null && (!safeLabel(label) || blocked(label) != null))
-                throw context.error(CAPTURE_POLICY_ERROR);
-        } catch (RuntimeException | StackOverflowError ignored) {
+        if (label != null && optionalLabel(label) == null)
             throw context.error(CAPTURE_POLICY_ERROR);
+    }
+
+    /** Omit optional provider metadata that cannot be represented as a safe event label. */
+    public String optionalLabel(String label) {
+        try {
+            return safeLabel(label) && blocked(label) == null ? label : null;
+        } catch (RuntimeException | StackOverflowError ignored) {
+            throw UNKNOWN.error(CAPTURE_POLICY_ERROR);
         }
+    }
+
+    /** Select payloads before an adapter inspects potentially sensitive or lazy values. */
+    public boolean captures(ExecutionEvent.Kind kind) {
+        return enabled.contains(category(kind));
+    }
+
+    /** Apply the same write policy at the boundary before retaining an event in memory. */
+    public ExecutionEvent capture(ExecutionEvent event) {
+        return apply(event, true, UNKNOWN);
     }
 
     static Category category(ExecutionEvent.Kind kind) {
@@ -147,7 +162,7 @@ public final class CapturePolicy {
                 case null -> {}
             }
             Payload payload =
-                    writing && !enabled.contains(category(event.kind()))
+                    writing && !captures(event.kind())
                             ? new Omitted("capture-disabled")
                             : filter(event.payload(), "", writing, 0);
             return new ExecutionEvent(
