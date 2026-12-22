@@ -4,7 +4,7 @@
 
 SpanCase is a Java-first agent testing framework for deterministic replay, executable behavioural contracts and regression analysis. OpenTelemetry interoperability is optional.
 
-Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md) and [recording storage and validation](docs/recording-storage.md). Replay, contracts and the adapters are still planned. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
+Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md) and [recording storage and validation](docs/recording-storage.md). The [LangChain4j adapter](docs/langchain4j-capture.md) records sequential, non-streaming model and tool interactions. Replay and contracts are still planned. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
 
 ## Build
 
@@ -16,6 +16,8 @@ Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the reposit
 | Apply Java formatting | `./mvnw spotless:apply` | `.\mvnw.cmd spotless:apply` |
 
 [GitHub Actions](.github/workflows/build.yml) runs `verify` with Java 21 on Linux and Windows for pull requests and pushes to `main`. This includes the Maven Enforcer rules, compilation, tests, packaging and Spotless formatting checks. Java sources use UTF-8, LF and Google Java Format's AOSP style.
+
+The build also runs a [customer lookup agent](docs/langchain4j-capture.md#run-the-reference-agent) with a scripted model and an in-process tool. Inspect its [six recorded events](spancase-langchain4j/src/test/resources/fixtures/lookup/recordings/example/events.jsonl) to see how a tool call connects two model turns.
 
 ## Modules
 

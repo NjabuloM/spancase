@@ -123,16 +123,18 @@ Use `RecordingException.code()` to distinguish invalid data, exceeded limits and
 
 ### SPAN-9 — Capture LangChain4j model and tool interactions
 
+**Status: Complete.** See the [capture guide and reference fixture](docs/langchain4j-capture.md).
+
 As an agent developer, I want to record supported agent interactions without changing application behavior so that I can create replay fixtures.
 
 **Depends on:** SPAN-6, SPAN-7, SPAN-8
 
 **Acceptance criteria**
 
-- Capture non-streaming model requests/responses and tool invocation arguments/results/failures.
-- Preserve logical identity and parent-child relationships established in SPAN-3.
-- Mark live, recorded and stubbed event origins accurately.
-- Demonstrate a fixture with the reference agent.
+- [x] Capture non-streaming model requests/responses and tool invocation arguments/results/failures.
+- [x] Preserve logical identity and parent-child relationships established in SPAN-3.
+- [x] Mark live, recorded and stubbed event origins accurately.
+- [x] Demonstrate a fixture with the reference agent.
 
 ### SPAN-10 — Match requests and report drift
 
