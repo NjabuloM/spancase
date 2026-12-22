@@ -4,6 +4,7 @@ import static dev.spancase.core.event.ExecutionEvent.Kind.*;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.TextContent;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.invocation.InvocationContext;
 import dev.langchain4j.model.ModelProvider;
@@ -28,6 +29,7 @@ public final class LangChain4jCapture {
     private final ChatPayloads payloads;
     private final Invocations invocations = new Invocations();
     private final List<ExecutionEvent> events = new ArrayList<>();
+    private final Set<Call> pendingResults = new HashSet<>();
     private final Thread owner = Thread.currentThread();
 
     private enum State {
@@ -186,7 +188,10 @@ public final class LangChain4jCapture {
     /** Explicitly publish a completed execution, which can include handled failures. */
     public Recording save(
             Path root, String recordingId, Outcome outcome, RecordingStore.Storage storage) {
+        checkThread();
         checkOpen();
+        if (!pendingResults.isEmpty())
+            throw new IllegalStateException("Tool results are still pending");
         var recording =
                 new RecordingStore(root, scenarioId, policy)
                         .record(recordingId, executionId, outcome, events(), storage);
@@ -201,9 +206,29 @@ public final class LangChain4jCapture {
     }
 
     private void checkOpen() {
-        checkThread();
         if (state != State.OPEN)
             throw new IllegalStateException("Capture is busy, invalid or already published");
+    }
+
+    private void invalidate() {
+        state = State.INVALID;
+        pendingResults.clear();
+        invocations.closeResponse();
+    }
+
+    // BUSY covers a synchronous delegate or supplier, independent of unread sibling results.
+    private <T> T runBoundary(Supplier<T> action) {
+        checkThread();
+        if (state == State.BUSY) invalidate();
+        checkOpen();
+        state = State.BUSY;
+        try {
+            return action.get();
+        } finally {
+            // A captured delegate failure has already completed its call. Any other
+            // interruption invalidates the run even if the framework catches it.
+            if (state == State.BUSY) invalidate();
+        }
     }
 
     private <T> T invoke(
@@ -214,24 +239,24 @@ public final class LangChain4jCapture {
             Supplier<Payload> input,
             Supplier<T> delegate,
             BiFunction<Call, T, T> finish) {
-        checkOpen();
-        state = State.BUSY;
-        try {
-            var invocation = invocations.start(operation.get(), target, tool);
-            record(
-                    invocation,
-                    origin,
-                    target,
-                    tool == null ? MODEL_REQUEST : TOOL_CALL,
-                    input,
-                    null);
-            var call = new Call(invocation, origin, target, tool == null ? null : tool.id());
-            return finish.apply(call, call.execute(delegate));
-        } catch (RuntimeException | Error failure) {
-            if (state == State.BUSY) state = State.INVALID;
-            if (state == State.INVALID) invocations.closeResponse();
-            throw failure;
-        }
+        return runBoundary(
+                () -> {
+                    if (tool == null && !pendingResults.isEmpty())
+                        throw new IllegalStateException(
+                                "Read pending tool results before the next model turn");
+                    var invocation = invocations.start(operation.get(), target, tool);
+                    record(
+                            invocation,
+                            origin,
+                            target,
+                            tool == null ? MODEL_REQUEST : TOOL_CALL,
+                            input,
+                            null);
+                    var call =
+                            new Call(invocation, origin, target, tool == null ? null : tool.id());
+                    var result = call.execute(delegate);
+                    return state == State.INVALID ? result : finish.apply(call, result);
+                });
     }
 
     /** The call remains open until the application actually reads a lazy tool result. */
@@ -241,7 +266,6 @@ public final class LangChain4jCapture {
         private final Target target;
         private final String toolId;
         private final long start = System.nanoTime();
-        private boolean finished;
 
         Call(Invocation invocation, Provenance origin, Target target, String toolId) {
             this.invocation = invocation;
@@ -266,8 +290,7 @@ public final class LangChain4jCapture {
         }
 
         private void complete(Kind kind, Supplier<Payload> source) {
-            finished = true;
-            state = State.INVALID;
+            if (state == State.INVALID) return;
             record(
                     invocation,
                     origin,
@@ -276,7 +299,8 @@ public final class LangChain4jCapture {
                     source,
                     Duration.ofNanos(System.nanoTime() - start));
             if (kind == TOOL_RESULT) invocations.consumed(toolId);
-            state = State.OPEN;
+            pendingResults.remove(this);
+            if (state == State.BUSY) state = State.OPEN;
         }
 
         private ChatResponse response(ChatResponse response) {
@@ -308,7 +332,13 @@ public final class LangChain4jCapture {
                 try {
                     eager = result.toBuilder().resultTextSupplier(null).build();
                 } catch (IllegalArgumentException supplierOnly) {
-                    return result.toBuilder().resultTextSupplier(() -> readLazy(result)).build();
+                    var wrapped =
+                            result.toBuilder().resultTextSupplier(() -> readLazy(result)).build();
+                    if (state == State.BUSY) {
+                        pendingResults.add(this);
+                        state = State.OPEN;
+                    }
+                    return wrapped;
                 }
                 complete(TOOL_RESULT, () -> ChatPayloads.result(eager.resultContents()));
             }
@@ -317,9 +347,15 @@ public final class LangChain4jCapture {
 
         private String readLazy(ToolExecutionResult original) {
             checkThread();
-            if (finished) return original.resultText();
-            return toolText(execute(original::resultText));
+            if (!pendingResults.contains(this)) return lazyText(original);
+            return runBoundary(() -> toolText(execute(() -> lazyText(original))));
         }
+    }
+
+    private static String lazyText(ToolExecutionResult original) {
+        // A text supplier returning null produces no contents. resultText() rejects that case.
+        var contents = original.resultContents();
+        return contents.isEmpty() ? null : ((TextContent) contents.getFirst()).text();
     }
 
     private void record(

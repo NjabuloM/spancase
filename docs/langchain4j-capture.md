@@ -50,7 +50,11 @@ The two-argument constructor records metadata only. Pass a [CapturePolicy](recor
 
 ## Lazy tool results
 
-With tool result capture enabled, the adapter wraps a successful supplier-backed `ToolExecutionResult` and preserves its result object and attributes. LangChain4j or the caller must read the contents on the capture thread before the next interaction or publication. The first read records `TOOL_RESULT` on success or `TOOL_ERROR` and rethrows the original exception on failure. The adapter never retries the supplier. A snapshot or save cannot force a read.
+With tool result capture enabled, the adapter wraps a successful supplier-backed `ToolExecutionResult` and preserves its result object and attributes. LangChain4j can execute several sibling tools sequentially before reading their results. Each result retains its invocation and parent even if the caller reads the results in a different order.
+
+The first read records one `TOOL_RESULT` on success. A supplier returning `null` produces LangChain4j's empty contents list and a captured JSON null. If the supplier throws, the adapter records `TOOL_ERROR` and rethrows the original exception. The adapter never retries the supplier.
+
+Read all pending results on the capture thread before the next model turn or publication. Snapshots and saves never force a read. A premature save can be retried after every result has been read. Re-entering capture from a running delegate or supplier, starting another turn too soon or violating invocation identity invalidates the run even if the framework catches the error.
 
 Metadata-only capture leaves the result untouched and observes only the executor return. Failures during a later read are outside that boundary. Eager results and reported errors also retain their original object identity.
 

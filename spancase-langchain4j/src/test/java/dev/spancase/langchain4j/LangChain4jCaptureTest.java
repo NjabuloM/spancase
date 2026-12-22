@@ -246,6 +246,55 @@ class LangChain4jCaptureTest {
     }
 
     @Test
+    void catchingAReentrantCallCannotRestorePublication() {
+        var sibling = toolCall("second", "{}");
+        turns(CALL, sibling).chat(INPUT);
+        var nested =
+                capture.tool(
+                        (request, id) -> fail("nested delegate ran"),
+                        LIVE,
+                        () -> Operation.once("nested"));
+        var outer =
+                capture.tool(
+                        (request, id) -> {
+                            assertThrows(
+                                    IllegalStateException.class, () -> nested.execute(sibling, id));
+                            return "handled";
+                        },
+                        LIVE,
+                        () -> Operation.once("outer"));
+        assertEquals("handled", outer.execute(CALL, null));
+        assertThrows(
+                IllegalStateException.class,
+                () -> capture.save(root, "invalid", SUCCEEDED, INLINE));
+    }
+
+    @Test
+    void nullLazyTextIsAnEmptyContentsListAndCompletesOnlyOnce() {
+        turns(CALL).chat(INPUT);
+        var reads = new AtomicInteger();
+        var original =
+                ToolExecutionResult.builder()
+                        .resultTextSupplier(
+                                () -> {
+                                    reads.incrementAndGet();
+                                    return null;
+                                })
+                        .build();
+        var observed =
+                capture.tool(contextTool(null, original), LIVE, () -> Operation.once("find"))
+                        .executeWithContext(CALL, null);
+        assertTrue(observed.resultContents().isEmpty());
+        assertTrue(observed.resultContents().isEmpty());
+        assertThrows(IllegalStateException.class, observed::resultText);
+        assertEquals(1, reads.get());
+        var events = capture.save(root, "empty", SUCCEEDED, INLINE).events();
+        assertEquals(4, events.size());
+        assertEquals(TOOL_RESULT, events.getLast().kind());
+        assertEquals(new Scalar(null), events.getLast().payload());
+    }
+
+    @Test
     void eagerContextResultIsRecordedImmediatelyAndRetainsItsIdentity() {
         turns(CALL).chat(INPUT);
         var original = ToolExecutionResult.builder().resultText("eager").build();
