@@ -3,6 +3,8 @@ package dev.spancase.langchain4j;
 import static dev.spancase.core.event.ExecutionEvent.Kind.*;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.invocation.InvocationContext;
 import dev.langchain4j.model.ModelProvider;
 import dev.langchain4j.model.chat.*;
@@ -27,9 +29,15 @@ public final class LangChain4jCapture {
     private final Invocations invocations = new Invocations();
     private final List<ExecutionEvent> events = new ArrayList<>();
     private final Thread owner = Thread.currentThread();
-    private boolean active;
-    private boolean invalid;
-    private boolean published;
+
+    private enum State {
+        OPEN,
+        BUSY,
+        INVALID,
+        PUBLISHED
+    }
+
+    private State state = State.OPEN;
 
     public LangChain4jCapture(String scenarioId, String executionId) {
         this(scenarioId, executionId, CapturePolicy.metadataOnly());
@@ -49,6 +57,33 @@ public final class LangChain4jCapture {
         Objects.requireNonNull(operation);
         return new ChatModel() {
             @Override
+            public String chat(String prompt) {
+                return observe(
+                        null,
+                        () -> ChatRequest.builder().messages(UserMessage.from(prompt)).build(),
+                        () -> delegate.chat(prompt),
+                        Call::textResponse);
+            }
+
+            @Override
+            public ChatResponse chat(ChatMessage... messages) {
+                return observe(
+                        null,
+                        () -> ChatRequest.builder().messages(messages).build(),
+                        () -> delegate.chat(messages),
+                        Call::response);
+            }
+
+            @Override
+            public ChatResponse chat(List<ChatMessage> messages) {
+                return observe(
+                        null,
+                        () -> ChatRequest.builder().messages(messages).build(),
+                        () -> delegate.chat(messages),
+                        Call::response);
+            }
+
+            @Override
             public ChatResponse chat(ChatRequest request) {
                 return observe(request, () -> delegate.chat(request));
             }
@@ -64,7 +99,14 @@ public final class LangChain4jCapture {
             }
 
             private ChatResponse observe(ChatRequest request, Supplier<ChatResponse> call) {
-                String name = request.modelName();
+                return observe(request.modelName(), () -> request, call, Call::response);
+            }
+
+            private <T> T observe(
+                    String name,
+                    Supplier<ChatRequest> request,
+                    Supplier<T> call,
+                    BiFunction<Call, T, T> finish) {
                 if (name == null) name = delegate.defaultRequestParameters().modelName();
                 var target = new Model(delegate.provider().name(), policy.optionalLabel(name));
                 return invoke(
@@ -72,9 +114,9 @@ public final class LangChain4jCapture {
                         origin,
                         target,
                         null,
-                        () -> payloads.request(request),
+                        () -> payloads.request(request.get()),
                         call,
-                        payloads::response);
+                        finish);
             }
 
             @Override
@@ -117,7 +159,7 @@ public final class LangChain4jCapture {
                         request,
                         () -> ChatPayloads.arguments(request),
                         () -> delegate.execute(request, memoryId),
-                        ChatPayloads::result);
+                        Call::toolText);
             }
 
             @Override
@@ -130,7 +172,7 @@ public final class LangChain4jCapture {
                         request,
                         () -> ChatPayloads.arguments(request),
                         () -> delegate.executeWithContext(request, context),
-                        ChatPayloads::result);
+                        Call::toolResult);
             }
         };
     }
@@ -148,7 +190,8 @@ public final class LangChain4jCapture {
         var recording =
                 new RecordingStore(root, scenarioId, policy)
                         .record(recordingId, executionId, outcome, events(), storage);
-        published = true;
+        invocations.closeResponse();
+        state = State.PUBLISHED;
         return recording;
     }
 
@@ -159,7 +202,7 @@ public final class LangChain4jCapture {
 
     private void checkOpen() {
         checkThread();
-        if (active || invalid || published)
+        if (state != State.OPEN)
             throw new IllegalStateException("Capture is busy, invalid or already published");
     }
 
@@ -170,10 +213,9 @@ public final class LangChain4jCapture {
             ToolExecutionRequest tool,
             Supplier<Payload> input,
             Supplier<T> delegate,
-            Function<T, Payload> output) {
+            BiFunction<Call, T, T> finish) {
         checkOpen();
-        active = true;
-        boolean completed = false;
+        state = State.BUSY;
         try {
             var invocation = invocations.start(operation.get(), target, tool);
             record(
@@ -183,56 +225,101 @@ public final class LangChain4jCapture {
                     tool == null ? MODEL_REQUEST : TOOL_CALL,
                     input,
                     null);
-            long start = System.nanoTime();
-            T result;
+            var call = new Call(invocation, origin, target, tool == null ? null : tool.id());
+            return finish.apply(call, call.execute(delegate));
+        } catch (RuntimeException | Error failure) {
+            if (state == State.BUSY) state = State.INVALID;
+            if (state == State.INVALID) invocations.closeResponse();
+            throw failure;
+        }
+    }
+
+    /** The call remains open until the application actually reads a lazy tool result. */
+    private final class Call {
+        private final Invocation invocation;
+        private final Provenance origin;
+        private final Target target;
+        private final String toolId;
+        private final long start = System.nanoTime();
+        private boolean finished;
+
+        Call(Invocation invocation, Provenance origin, Target target, String toolId) {
+            this.invocation = invocation;
+            this.origin = origin;
+            this.target = target;
+            this.toolId = toolId;
+        }
+
+        private <T> T execute(Supplier<T> action) {
             try {
-                result = delegate.get();
+                return action.get();
             } catch (RuntimeException | Error failure) {
                 try {
-                    record(
-                            invocation,
-                            origin,
-                            target,
-                            tool == null ? MODEL_ERROR : TOOL_ERROR,
-                            () -> ChatPayloads.failure(failure.getClass().getSimpleName()),
-                            elapsed(start));
-                    completed = true;
+                    complete(
+                            target instanceof Model ? MODEL_ERROR : TOOL_ERROR,
+                            () -> ChatPayloads.failure(failure.getClass().getSimpleName()));
                 } catch (RuntimeException captureFailure) {
                     failure.addSuppressed(captureFailure);
                 }
                 throw failure;
             }
-            Duration duration = elapsed(start);
-            if (result instanceof ChatResponse response
-                    && response.aiMessage().hasToolExecutionRequests())
-                invocations.response(invocation, response.aiMessage().toolExecutionRequests());
-            if (result instanceof ToolExecutionResult execution && execution.isError()) {
-                record(
-                        invocation,
-                        origin,
-                        target,
-                        TOOL_ERROR,
-                        () -> ChatPayloads.failure("ToolReportedError"),
-                        duration);
-            } else {
-                record(
-                        invocation,
-                        origin,
-                        target,
-                        tool == null ? MODEL_RESPONSE : TOOL_RESULT,
-                        () -> output.apply(result),
-                        duration);
-            }
-            completed = true;
-            return result;
-        } finally {
-            active = false;
-            if (!completed) invalid = true;
         }
-    }
 
-    private static Duration elapsed(long start) {
-        return Duration.ofNanos(System.nanoTime() - start);
+        private void complete(Kind kind, Supplier<Payload> source) {
+            finished = true;
+            state = State.INVALID;
+            record(
+                    invocation,
+                    origin,
+                    target,
+                    kind,
+                    source,
+                    Duration.ofNanos(System.nanoTime() - start));
+            if (kind == TOOL_RESULT) invocations.consumed(toolId);
+            state = State.OPEN;
+        }
+
+        private ChatResponse response(ChatResponse response) {
+            if (response.aiMessage().hasToolExecutionRequests())
+                invocations.response(invocation, response.aiMessage().toolExecutionRequests());
+            complete(MODEL_RESPONSE, () -> payloads.response(response));
+            return response;
+        }
+
+        private String textResponse(String text) {
+            complete(MODEL_RESPONSE, () -> ChatPayloads.textResponse(text));
+            return text;
+        }
+
+        private String toolText(String text) {
+            complete(TOOL_RESULT, () -> ChatPayloads.result(text));
+            return text;
+        }
+
+        private ToolExecutionResult toolResult(ToolExecutionResult result) {
+            if (result.isError()) {
+                complete(TOOL_ERROR, () -> ChatPayloads.failure("ToolReportedError"));
+            } else if (!policy.captures(TOOL_RESULT)) {
+                complete(TOOL_RESULT, () -> ChatPayloads.OMITTED);
+            } else {
+                // 1.25.0 exposes no lazy flag. A copy with the supplier removed is valid
+                // exactly when the builder already contains eager contents.
+                ToolExecutionResult eager;
+                try {
+                    eager = result.toBuilder().resultTextSupplier(null).build();
+                } catch (IllegalArgumentException supplierOnly) {
+                    return result.toBuilder().resultTextSupplier(() -> readLazy(result)).build();
+                }
+                complete(TOOL_RESULT, () -> ChatPayloads.result(eager.resultContents()));
+            }
+            return result;
+        }
+
+        private String readLazy(ToolExecutionResult original) {
+            checkThread();
+            if (finished) return original.resultText();
+            return toolText(execute(original::resultText));
+        }
     }
 
     private void record(

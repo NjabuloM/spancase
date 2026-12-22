@@ -8,7 +8,6 @@ import dev.langchain4j.data.message.*;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.request.json.*;
 import dev.langchain4j.model.chat.response.ChatResponse;
-import dev.langchain4j.service.tool.ToolExecutionResult;
 import dev.spancase.core.event.EventJson;
 import dev.spancase.core.event.Payload;
 import dev.spancase.core.event.Payload.*;
@@ -114,6 +113,14 @@ final class ChatPayloads {
         return new ObjectValue(fields, Set.of());
     }
 
+    static Payload textResponse(String text) {
+        var message =
+                new ObjectValue(
+                        Map.of("role", new Scalar("assistant"), "content", new Scalar(text)),
+                        Set.of());
+        return new ObjectValue(Map.of("message", message), Set.of());
+    }
+
     private Payload message(ChatMessage message) {
         var fields = new HashMap<String, Payload>();
         switch (message) {
@@ -180,8 +187,7 @@ final class ChatPayloads {
         }
     }
 
-    static Payload result(ToolExecutionResult result) {
-        var contents = result.resultContents();
+    static Payload result(List<Content> contents) {
         return contents.size() == 1 && contents.getFirst() instanceof TextContent text
                 ? result(text.text())
                 : WITHHELD;

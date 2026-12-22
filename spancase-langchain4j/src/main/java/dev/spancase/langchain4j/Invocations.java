@@ -18,27 +18,37 @@ final class Invocations {
     private final Map<Address, Attempt> attempts = new HashMap<>();
 
     private String parent;
-    private final Map<String, String> tools = new HashMap<>();
+    // Keep the original immutable requests only for the active response, never in the recording.
+    private final Map<String, ToolExecutionRequest> tools = new HashMap<>();
     private final Map<String, String> owners = new HashMap<>();
     private final Set<String> ambiguous = new HashSet<>();
+
+    void closeResponse() {
+        parent = null;
+        tools.clear();
+        owners.clear();
+        ambiguous.clear();
+    }
+
+    void consumed(String callId) {
+        tools.remove(callId);
+        owners.remove(callId);
+    }
 
     void response(Invocation model, List<ToolExecutionRequest> requests) {
         parent = model.id();
         for (var request : requests) {
-            if (tools.put(request.id(), request.name()) != null) ambiguous.add(request.id());
+            if (tools.put(request.id(), request) != null) ambiguous.add(request.id());
         }
     }
 
     Invocation start(Operation operation, ExecutionEvent.Target target, ToolExecutionRequest tool) {
         if (tool == null) {
             // A new turn closes the previous response's sequential tool window.
-            parent = null;
-            tools.clear();
-            owners.clear();
-            ambiguous.clear();
+            closeResponse();
         } else if (parent == null
                 || ambiguous.contains(tool.id())
-                || !tool.name().equals(tools.get(tool.id()))) {
+                || !tool.equals(tools.get(tool.id()))) {
             throw unresolved();
         }
 

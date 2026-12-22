@@ -9,20 +9,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.langchain4j.agent.tool.*;
 import dev.langchain4j.data.message.*;
+import dev.langchain4j.invocation.InvocationContext;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.service.AiServices;
-import dev.langchain4j.service.tool.ToolProviderResult;
+import dev.langchain4j.service.tool.*;
 import dev.spancase.core.event.*;
 import dev.spancase.core.event.Payload.*;
 import dev.spancase.core.recording.*;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class ReferenceAgentTest {
     private interface Assistant {
@@ -81,11 +86,7 @@ class ReferenceAgentTest {
         }
     }
 
-    private static LangChain4jCapture run(CapturePolicy policy) {
-        var capture = new LangChain4jCapture("lookup", "run-1", policy);
-        var model =
-                capture.model(
-                        new ScriptedModel(), STUBBED, () -> Operation.positional("model-turn"));
+    private static Assistant assistant(ChatModel model, ToolExecutor tool) {
         var spec =
                 ToolSpecification.builder()
                         .name("lookup_customer")
@@ -96,6 +97,17 @@ class ReferenceAgentTest {
                                         .required("customerId")
                                         .build())
                         .build();
+        return AiServices.builder(Assistant.class)
+                .chatModel(model)
+                .toolProvider(request -> ToolProviderResult.builder().add(spec, tool).build())
+                .build();
+    }
+
+    private static LangChain4jCapture run(CapturePolicy policy) {
+        var capture = new LangChain4jCapture("lookup", "run-1", policy);
+        var model =
+                capture.model(
+                        new ScriptedModel(), STUBBED, () -> Operation.positional("model-turn"));
         var tool =
                 capture.tool(
                         (request, memoryId) -> {
@@ -104,14 +116,71 @@ class ReferenceAgentTest {
                         },
                         STUBBED,
                         () -> Operation.once("lookup"));
-        var assistant =
-                AiServices.builder(Assistant.class)
-                        .chatModel(model)
-                        .toolProvider(
-                                request -> ToolProviderResult.builder().add(spec, tool).build())
-                        .build();
-        assertEquals("Customer 42", assistant.answer("Find a customer"));
+        assertEquals("Customer 42", assistant(model, tool).answer("Find a customer"));
         return capture;
+    }
+
+    private enum LazyResult {
+        SUCCESS,
+        PERMANENT_FAILURE,
+        TRANSIENT_FAILURE
+    }
+
+    private static ToolExecutor lazyTool(Supplier<String> text) {
+        return new ToolExecutor() {
+            @Override
+            public String execute(ToolExecutionRequest request, Object id) {
+                return fail("Expected the context-aware executor");
+            }
+
+            @Override
+            public ToolExecutionResult executeWithContext(
+                    ToolExecutionRequest request, InvocationContext context) {
+                return ToolExecutionResult.builder().resultTextSupplier(text).build();
+            }
+        };
+    }
+
+    @ParameterizedTest
+    @EnumSource(LazyResult.class)
+    void capturePreservesLazySupplierBehaviourInAiServices(LazyResult behaviour) {
+        for (var policy : Arrays.asList(null, CapturePolicy.metadataOnly(), FULL)) {
+            var attempts = new AtomicInteger();
+            var failure = new IllegalStateException("private supplier failure");
+            ChatModel model = new ScriptedModel();
+            var tool =
+                    lazyTool(
+                            () -> {
+                                int attempt = attempts.incrementAndGet();
+                                if (behaviour == LazyResult.PERMANENT_FAILURE
+                                        || (behaviour == LazyResult.TRANSIENT_FAILURE
+                                                && attempt == 1)) throw failure;
+                                return "Customer 42";
+                            });
+            LangChain4jCapture capture = null;
+            if (policy != null) {
+                capture = new LangChain4jCapture("lookup", "run-1", policy);
+                model = capture.model(model, STUBBED, () -> Operation.positional("model-turn"));
+                tool = capture.tool(tool, STUBBED, () -> Operation.once("lookup"));
+            }
+            var agent = assistant(model, tool);
+            if (behaviour == LazyResult.SUCCESS) {
+                assertEquals("Customer 42", agent.answer("Find a customer"));
+            } else {
+                assertSame(
+                        failure,
+                        assertThrows(
+                                IllegalStateException.class,
+                                () -> agent.answer("Find a customer")));
+            }
+            assertEquals(1, attempts.get());
+            if (policy == FULL) {
+                var event = capture.events().get(3);
+                assertEquals(
+                        behaviour == LazyResult.SUCCESS ? TOOL_RESULT : TOOL_ERROR, event.kind());
+                assertFalse(EventJson.write(event).contains("private supplier failure"));
+            }
+        }
     }
 
     @Test

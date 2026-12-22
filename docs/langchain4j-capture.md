@@ -1,6 +1,6 @@
 # Recording a LangChain4j execution
 
-The [LangChain4j 1.25.0 adapter](../spancase-langchain4j/src/main/java/dev/spancase/langchain4j/LangChain4jCapture.java) decorates a synchronous `ChatModel` and each `ToolExecutor` for one sequential execution. It passes the original requests, options, memory ID and invocation context to the delegates. It returns their results and rethrows their exceptions. The application decides when to publish and whether the overall execution succeeded.
+The [LangChain4j 1.25.0 adapter](../spancase-langchain4j/src/main/java/dev/spancase/langchain4j/LangChain4jCapture.java) decorates a synchronous `ChatModel` and each `ToolExecutor` for one sequential execution. It forwards each synchronous overload, including `chat(String)`, `chat(ChatMessage...)` and `chat(List<ChatMessage>)`, to the same method on the delegate. The original requests, options, memory ID and invocation context reach the delegates. The application decides when to publish and whether the overall execution succeeded.
 
 ## Run the reference agent
 
@@ -42,11 +42,17 @@ Use a fresh recording ID for each candidate. After a delegate throws, the applic
 
 The two-argument constructor records metadata only. Pass a [CapturePolicy](recording-storage.md#configure-capture) as the third argument to allow payloads. Review `policy.enabled()` before running. The reference test shows the exact approved keys for the synthetic fixture.
 
-- Requests include text messages, tool definitions and supported explicit request settings. The numeric `outputLimit` field is LangChain4j's `maxOutputTokens`. Provider and safe requested or default model names are event metadata. Provider-specific settings and arbitrary attributes are excluded.
+- Requests include text messages, tool definitions and supported explicit request settings. The numeric `outputLimit` field is LangChain4j's `maxOutputTokens`. Provider and safe requested or default model names are event metadata. Provider-specific settings and arbitrary attributes are excluded. The current request fingerprint can miss changes to defaults applied inside the delegate. [SPAN-10](../BACKLOG.md#span-10--match-requests-and-report-drift) tracks this limitation.
 - Responses include the assistant message and, when permitted, structured tool requests with their original call IDs. Approve `message`, `messages`, `role`, `content` and the nested keys you need. Retaining tool arguments in a response requires both model response and tool argument capture. The same category checks apply to subsequent prompts.
-- Tool arguments must be JSON objects. Tool results can be text or structured JSON objects and arrays. The adapter parses JSON before filtering, including dynamic keys. Duplicate keys, malformed structured input and unsupported content are withheld. JSON formatting is lost in conversion. Enabling result capture can evaluate a lazy result supplier.
+- Tool arguments must be JSON objects. Tool results can be text or structured JSON objects and arrays. The adapter parses JSON before filtering, including dynamic keys. Duplicate keys, malformed structured input and unsupported content are withheld. JSON formatting is lost in conversion.
 - Thrown failures record the exception type under `failureType` when enabled. An executor returning `isError()` produces `TOOL_ERROR` with type `ToolReportedError`. Exception messages, stack traces and raw reported errors are excluded.
 - `capture.events()` returns an immutable, filtered snapshot. Missing evidence limits replay and request comparison. Inspect fixtures before committing, especially free text that may repeat a sensitive value.
+
+## Lazy tool results
+
+With tool result capture enabled, the adapter wraps a successful supplier-backed `ToolExecutionResult` and preserves its result object and attributes. LangChain4j or the caller must read the contents on the capture thread before the next interaction or publication. The first read records `TOOL_RESULT` on success or `TOOL_ERROR` and rethrows the original exception on failure. The adapter never retries the supplier. A snapshot or save cannot force a read.
+
+Metadata-only capture leaves the result untouched and observes only the executor return. Failures during a later read are outside that boundary. Eager results and reported errors also retain their original object identity.
 
 ## Identity and scope
 
@@ -59,4 +65,4 @@ The operation supplier runs once per intercepted call. Follow [ADR-002](ADR/ADR-
 - `Operation.positional("model-turn")` declares invariant count and order. Positions start at zero per parent and operation.
 - Return `operation.retry()` only for another attempt of a failed call. A positional retry reuses the latest position. Provider-internal retries remain invisible.
 
-The current successful model response supplies the parent of its tool calls. A new model request closes that response's tool window. An absent call ID can correlate only when unique within the response. Unknown, ambiguous or consumed calls fail before the tool runs. Invalid identity prevents publication. Streaming, asynchronous or parallel execution, multimodal replay and nested agents are outside this adapter's scope.
+The current successful model response supplies the parent of its tool calls. A new model request closes that response's tool window. Call ID, tool name and the exact argument string must agree with the pending request, including whitespace. An absent call ID can correlate only when unique within the response. This in-memory check runs even when argument capture is disabled. It adds no arguments or hashes to the fixture. Unknown, stale, ambiguous or consumed calls fail before the tool runs. Invalid identity prevents publication. Streaming, asynchronous or parallel execution, multimodal replay and nested agents are outside this adapter's scope.

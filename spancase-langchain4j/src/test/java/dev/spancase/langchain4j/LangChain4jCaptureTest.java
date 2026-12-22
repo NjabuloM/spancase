@@ -25,6 +25,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LangChain4jCaptureTest {
     private static final CapturePolicy FULL =
@@ -71,6 +74,55 @@ class LangChain4jCaptureTest {
     private ChatModel turns(ToolExecutionRequest... calls) {
         return capture.model(
                 model(() -> AiMessage.from(calls)), STUBBED, () -> Operation.positional("turn"));
+    }
+
+    @Test
+    void convenienceOverloadsReachTheExactDelegateOnceAndCaptureEachExchange() {
+        var messages = new ChatMessage[] {UserMessage.from("array")};
+        List<ChatMessage> list = List.of(UserMessage.from("list"));
+        var arrayResponse =
+                ChatResponse.builder().aiMessage(AiMessage.from("array response")).build();
+        var listResponse =
+                ChatResponse.builder().aiMessage(AiMessage.from("list response")).build();
+        var count = new AtomicInteger();
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public String chat(String text) {
+                        assertEquals("hi", text);
+                        count.incrementAndGet();
+                        return "custom";
+                    }
+
+                    @Override
+                    public ChatResponse chat(ChatMessage... input) {
+                        assertSame(messages, input);
+                        count.incrementAndGet();
+                        return arrayResponse;
+                    }
+
+                    @Override
+                    public ChatResponse chat(List<ChatMessage> input) {
+                        assertSame(list, input);
+                        count.incrementAndGet();
+                        return listResponse;
+                    }
+                };
+        var decorated = capture.model(delegate, LIVE, () -> Operation.positional("turn"));
+        assertEquals("custom", decorated.chat("hi"));
+        assertSame(arrayResponse, decorated.chat(messages));
+        assertSame(listResponse, decorated.chat(list));
+        assertEquals(3, count.get());
+        var saved = capture.save(root, "overloads", SUCCEEDED, INLINE);
+        var expected = List.of("hi", "custom", "array", "array response", "list", "list response");
+        assertEquals(expected.size(), saved.events().size());
+        for (int i = 0; i < expected.size(); i++) {
+            var event = saved.events().get(i);
+            assertEquals(i % 2 == 0 ? MODEL_REQUEST : MODEL_RESPONSE, event.kind());
+            assertTrue(
+                    EventJson.writePayload(event.payload())
+                            .contains("\"" + expected.get(i) + "\""));
+        }
     }
 
     @Test
@@ -164,6 +216,42 @@ class LangChain4jCaptureTest {
                 return result;
             }
         };
+    }
+
+    @Test
+    void fullCaptureWaitsForTheFirstReadAndPreservesLazyResultMetadata() {
+        turns(CALL).chat(INPUT);
+        var attempts = new AtomicInteger();
+        var value = new Object();
+        var original =
+                ToolExecutionResult.builder()
+                        .result(value)
+                        .attributes(Map.of("source", "test"))
+                        .resultTextSupplier(() -> "answer-" + attempts.incrementAndGet())
+                        .build();
+        var tool = capture.tool(contextTool(null, original), LIVE, () -> Operation.once("find"));
+        var observed = tool.executeWithContext(CALL, null);
+        assertSame(value, observed.result());
+        assertEquals(original.attributes(), observed.attributes());
+        assertEquals(TOOL_CALL, capture.events().getLast().kind());
+        assertThrows(
+                IllegalStateException.class, () -> capture.save(root, "unread", SUCCEEDED, INLINE));
+        assertEquals(0, attempts.get());
+        assertEquals("answer-1", observed.resultText());
+        assertEquals("answer-1", observed.resultText());
+        var events = capture.save(root, "read", SUCCEEDED, INLINE).events();
+        assertEquals(1, attempts.get());
+        assertEquals(4, events.size());
+        assertEquals(new Scalar("answer-1"), events.getLast().payload());
+    }
+
+    @Test
+    void eagerContextResultIsRecordedImmediatelyAndRetainsItsIdentity() {
+        turns(CALL).chat(INPUT);
+        var original = ToolExecutionResult.builder().resultText("eager").build();
+        var tool = capture.tool(contextTool(null, original), LIVE, () -> Operation.once("find"));
+        assertSame(original, tool.executeWithContext(CALL, null));
+        assertEquals(new Scalar("eager"), capture.events().getLast().payload());
     }
 
     @Test
@@ -264,6 +352,43 @@ class LangChain4jCaptureTest {
             assertEquals(0, events.get(i + 2).invocation().position());
             assertEquals(1, events.get(i + 4).invocation().position());
         }
+    }
+
+    @Test
+    void currentRequestWithReusedProviderIdCanRunWithNewArguments() {
+        var next = toolCall(CALL.id(), "{\"id\":43}");
+        turns(CALL).chat(INPUT);
+        turns(next).chat(INPUT);
+        var tool = capture.tool((request, id) -> "OK", LIVE, () -> Operation.once("find"));
+        assertEquals("OK", tool.execute(next.toBuilder().build(), null));
+        var events = capture.save(root, "current", SUCCEEDED, INLINE).events();
+        assertEquals(events.get(3).invocation().id(), events.get(4).invocation().parentId());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "opaque")
+    void rejectsStaleArgumentsEvenWhenTheIdAndNameMatch(String id) {
+        var stale = toolCall(id, "{\"id\":\"private\"}");
+        var current = toolCall(id, "{\"id\":43}");
+        var queue = new ArrayDeque<>(List.of(stale, current));
+        var run = new LangChain4jCapture("demo", "run");
+        var model =
+                run.model(
+                        model(() -> AiMessage.from(queue.remove())),
+                        STUBBED,
+                        () -> Operation.positional("turn"));
+        model.chat(INPUT);
+        model.chat(INPUT);
+        var tool =
+                run.tool(
+                        (request, memory) -> fail("stale tool executed"),
+                        LIVE,
+                        () -> Operation.once("find"));
+        var error = assertThrows(IllegalStateException.class, () -> tool.execute(stale, null));
+        assertFalse(error.getMessage().contains("private"));
+        assertEquals(4, run.events().size());
+        assertThrows(IllegalStateException.class, () -> run.save(root, "stale", FAILED, INLINE));
     }
 
     @Test
