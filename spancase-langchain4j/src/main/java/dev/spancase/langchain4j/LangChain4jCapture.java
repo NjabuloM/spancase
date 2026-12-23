@@ -101,7 +101,9 @@ public final class LangChain4jCapture {
                         if (state == State.BUSY) {
                             // No effective request exists if construction or merging failed.
                             if (call == null) start(null, null, null, () -> ChatPayloads.WITHHELD);
-                            call.fail(failure);
+                            call.complete(
+                                    MODEL_ERROR,
+                                    () -> ChatPayloads.failure(failure.getClass().getSimpleName()));
                         }
                     } catch (RuntimeException | Error captureFailure) {
                         invalidate();
@@ -194,8 +196,9 @@ public final class LangChain4jCapture {
             }
         }
 
-        return new ChatModel() {
-            private <T> T observe(Function<ChatModel, T> action) {
+        return new SynchronousChatModel() {
+            @Override
+            <T> T observe(Function<ChatModel, T> action) {
                 return runBoundary(
                         () -> {
                             if (!pendingResults.isEmpty())
@@ -203,36 +206,6 @@ public final class LangChain4jCapture {
                                         "Read pending tool results before the next model turn");
                             return new Turn(operation.get()).execute(action);
                         });
-            }
-
-            @Override
-            public String chat(String prompt) {
-                return observe(turn -> turn.chat(prompt));
-            }
-
-            @Override
-            public ChatResponse chat(ChatMessage... messages) {
-                return observe(turn -> turn.chat(messages));
-            }
-
-            @Override
-            public ChatResponse chat(List<ChatMessage> messages) {
-                return observe(turn -> turn.chat(messages));
-            }
-
-            @Override
-            public ChatResponse chat(ChatRequest request) {
-                return observe(turn -> turn.chat(request));
-            }
-
-            @Override
-            public ChatResponse chat(ChatRequest request, ChatRequestOptions options) {
-                return observe(turn -> turn.chat(request, options));
-            }
-
-            @Override
-            public ChatResponse doChat(ChatRequest request) {
-                return observe(turn -> turn.doChat(request));
             }
 
             @Override
@@ -358,7 +331,7 @@ public final class LangChain4jCapture {
                     var invocation = invocations.startTool(operation.get(), tool);
                     record(invocation, origin, target, TOOL_CALL, input, Instant.now(), null);
                     var call = new Call(invocation, origin, target, tool.id(), System.nanoTime());
-                    var result = call.execute(delegate);
+                    var result = call.execute(delegate, ChatPayloads.ToolFailureStage.EXECUTION);
                     return state == State.INVALID ? result : finish.apply(call, result);
                 });
     }
@@ -379,23 +352,21 @@ public final class LangChain4jCapture {
             this.toolId = toolId;
         }
 
-        private <T> T execute(Supplier<T> action) {
+        private <T> T execute(Supplier<T> action, ChatPayloads.ToolFailureStage stage) {
             try {
                 return action.get();
             } catch (RuntimeException | Error failure) {
                 try {
-                    fail(failure);
+                    complete(
+                            TOOL_ERROR,
+                            () ->
+                                    ChatPayloads.toolFailure(
+                                            failure.getClass().getSimpleName(), stage));
                 } catch (RuntimeException captureFailure) {
                     failure.addSuppressed(captureFailure);
                 }
                 throw failure;
             }
-        }
-
-        private void fail(Throwable failure) {
-            complete(
-                    target instanceof Model ? MODEL_ERROR : TOOL_ERROR,
-                    () -> ChatPayloads.failure(failure.getClass().getSimpleName()));
         }
 
         private void complete(Kind kind, Supplier<Payload> source) {
@@ -430,7 +401,7 @@ public final class LangChain4jCapture {
 
         private ToolExecutionResult toolResult(ToolExecutionResult result) {
             if (result.isError()) {
-                complete(TOOL_ERROR, () -> ChatPayloads.failure("ToolReportedError"));
+                complete(TOOL_ERROR, ChatPayloads::reportedError);
             } else if (!policy.captures(TOOL_RESULT)) {
                 complete(TOOL_RESULT, () -> ChatPayloads.OMITTED);
             } else {
@@ -456,7 +427,12 @@ public final class LangChain4jCapture {
         private String readLazy(ToolExecutionResult original) {
             checkThread();
             if (!pendingResults.contains(this)) return lazyText(original);
-            return runBoundary(() -> toolText(execute(() -> lazyText(original))));
+            return runBoundary(
+                    () ->
+                            toolText(
+                                    execute(
+                                            () -> lazyText(original),
+                                            ChatPayloads.ToolFailureStage.RESULT_READ)));
         }
     }
 

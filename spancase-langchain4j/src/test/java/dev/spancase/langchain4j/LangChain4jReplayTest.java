@@ -45,6 +45,7 @@ class LangChain4jReplayTest {
                     "id",
                     "stamp",
                     "failureType",
+                    "failureStage",
                     "modelName",
                     "finishReason",
                     "temperature",
@@ -67,6 +68,168 @@ class LangChain4jReplayTest {
 
     private RecordingStore store() {
         return new RecordingStore(root, "demo", FULL);
+    }
+
+    private static ChatModel scripted(ChatRequestParameters defaults) {
+        return new ChatModel() {
+            @Override
+            public ChatRequestParameters defaultRequestParameters() {
+                return defaults;
+            }
+
+            @Override
+            public ChatResponse doChat(ChatRequest request) {
+                return ChatResponse.builder().aiMessage(AiMessage.from(CALL)).build();
+            }
+        };
+    }
+
+    private void recordLazyFailure(boolean retry) {
+        var capture = new LangChain4jCapture("demo", "original", FULL);
+        capture.model(scripted(DefaultChatRequestParameters.EMPTY), STUBBED, () -> PLAN)
+                .chat(QUESTION);
+        var tool =
+                new ToolExecutor() {
+                    @Override
+                    public String execute(ToolExecutionRequest request, Object id) {
+                        return fail("unexpected string execution");
+                    }
+
+                    @Override
+                    public ToolExecutionResult executeWithContext(
+                            ToolExecutionRequest request, InvocationContext context) {
+                        return ToolExecutionResult.builder()
+                                .resultTextSupplier(
+                                        () -> {
+                                            throw new IllegalStateException("private read failure");
+                                        })
+                                .build();
+                    }
+                };
+        var result = capture.tool(tool, STUBBED, () -> FIND).executeWithContext(CALL, null);
+        assertThrows(IllegalStateException.class, result::resultContents);
+        if (retry)
+            capture.tool((request, id) -> "recovered", STUBBED, FIND::retry).execute(CALL, null);
+        capture.save(root, "one", retry ? SUCCEEDED : FAILED, EXTERNAL);
+    }
+
+    @Test
+    void preservesLazyToolFailureUntilFirstReadAndThenPermitsRetry() {
+        recordLazyFailure(true);
+        var replay = new LangChain4jReplay(store(), "one", "offline");
+        replay.model(() -> PLAN).chat(QUESTION);
+        var result = replay.tool(() -> FIND).executeWithContext(CALL, null);
+        assertEquals(TOOL_CALL, replay.events().getLast().kind());
+        for (int i = 0; i < 2; i++) {
+            var failure = assertThrows(IllegalStateException.class, result::resultContents);
+            assertNull(failure.getMessage());
+            assertEquals(4, replay.events().size());
+            assertEquals(TOOL_ERROR, replay.events().getLast().kind());
+        }
+        assertEquals("recovered", replay.tool(FIND::retry).execute(CALL, null));
+        replay.verifyComplete();
+    }
+
+    @Test
+    void unreadFailureCannotPassVerification() {
+        recordLazyFailure(false);
+        var replay = new LangChain4jReplay(store(), "one", "offline");
+        replay.model(() -> PLAN).chat(QUESTION);
+        replay.tool(() -> FIND).executeWithContext(CALL, null);
+        var failure = assertThrows(IllegalStateException.class, replay::verifyComplete);
+        assertTrue(failure.getMessage().contains("pending"));
+    }
+
+    @Test
+    void stringExecutorCannotConsumeADeferredFailure() {
+        recordLazyFailure(false);
+        var replay = new LangChain4jReplay(store(), "one", "offline");
+        replay.model(() -> PLAN).chat(QUESTION);
+        var failure =
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> replay.tool(() -> FIND).execute(CALL, null));
+        assertEquals("REPLAY_RESULT_READ_REQUIRES_CONTEXT sequence=3", failure.getMessage());
+        assertEquals(1, replay.unconsumed().size());
+        assertEquals(2, replay.events().size());
+        assertThrows(IllegalStateException.class, replay::verifyComplete);
+    }
+
+    private static ChatRequestParameters failFirstMerge(AtomicInteger attempts) {
+        return new DefaultChatRequestParameters(DefaultChatRequestParameters.builder()) {
+            @Override
+            public ChatRequestParameters overrideWith(ChatRequestParameters params) {
+                if (attempts.getAndIncrement() == 0)
+                    throw new IllegalArgumentException("merge failed");
+                return ChatRequestParameters.builder().modelName("small").build();
+            }
+        };
+    }
+
+    private static void failSetup(ChatModel model, boolean merge) {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> {
+                    if (merge) model.chat(QUESTION);
+                    else model.chat(List.<ChatMessage>of());
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void replaysModelSetupFailureAndSuccessfulRetry(boolean merge) {
+        var capture = new LangChain4jCapture("demo", "original", FULL);
+        var defaults =
+                merge ? failFirstMerge(new AtomicInteger()) : DefaultChatRequestParameters.EMPTY;
+        var plan = Operation.positional("turn");
+        var original = new ArrayDeque<>(List.of(plan, plan.retry()));
+        var live = capture.model(scripted(defaults), STUBBED, original::remove);
+        failSetup(live, merge);
+        live.chat(QUESTION);
+        capture.save(root, "one", SUCCEEDED, INLINE);
+        var replay = new LangChain4jReplay(store(), "one", "offline");
+        var merges = new AtomicInteger();
+        var steps = new ArrayDeque<>(List.of(plan, plan.retry()));
+        var model =
+                replay.model(
+                        ModelProvider.OTHER,
+                        merge ? failFirstMerge(merges) : DefaultChatRequestParameters.EMPTY,
+                        steps::remove);
+        failSetup(model, merge);
+        assertEquals(2, replay.events().size());
+        assertEquals(CALL, model.chat(QUESTION).aiMessage().toolExecutionRequests().getFirst());
+        assertEquals(merge ? 2 : 0, merges.get());
+        assertEquals(
+                List.of(MODEL_REQUEST, MODEL_ERROR, MODEL_REQUEST, MODEL_RESPONSE),
+                replay.events().stream().map(ExecutionEvent::kind).toList());
+        assertEquals(
+                replay.events().getFirst().invocation().id(),
+                replay.events().getLast().invocation().id());
+        assertEquals(1, replay.events().getLast().invocation().attempt());
+        assertTrue(steps.isEmpty());
+        replay.verifyComplete();
+    }
+
+    @Test
+    void setupFailureCannotConsumeASuccessfulResponse() {
+        record(false, FULL);
+        var replay = new LangChain4jReplay(store(), "one", "offline");
+        failSetup(replay.model(() -> PLAN), false);
+        assertTrue(replay.events().isEmpty());
+        assertTrue(replay.warnings().isEmpty());
+        assertEquals(2, replay.unconsumed().size());
+        assertThrows(IllegalStateException.class, replay::verifyComplete);
+    }
+
+    @Test
+    void unexpectedModelSetupFailureInvalidatesReplay() {
+        record(false, FULL);
+        var replay = new LangChain4jReplay(store(), "one", "offline");
+        replay.model(() -> PLAN).chat(QUESTION);
+        replay.tool(() -> FIND).execute(CALL, null);
+        assertTrue(replay.unconsumed().isEmpty());
+        failSetup(replay.model(() -> Operation.once("extra")), false);
+        assertThrows(IllegalStateException.class, replay::verifyComplete);
     }
 
     private void record(boolean retry, CapturePolicy policy) {
@@ -145,6 +308,63 @@ class LangChain4jReplayTest {
                 replay.events().stream().map(ExecutionEvent::kind).toList());
         assertTrue(replay.warnings().isEmpty());
         assertTrue(replay.events().stream().allMatch(event -> event.provenance() == RECORDED));
+    }
+
+    @Test
+    void toolFailureStageRequiresExplicitApproval() {
+        var keys = new HashSet<>(KEYS);
+        keys.remove("failureStage");
+        record(
+                true,
+                new CapturePolicy(
+                        EnumSet.allOf(CapturePolicy.Category.class),
+                        keys,
+                        Map.of(),
+                        Set.of(),
+                        Map.of()));
+        var failure =
+                assertThrows(
+                        RecordingException.class,
+                        () -> new LangChain4jReplay(store(), "one", "offline"));
+        assertEquals(RecordingException.Code.RECORDING_PAYLOAD_UNAVAILABLE, failure.code());
+        assertEquals(6, failure.eventNumber());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"failureType\":\"ToolReportedError\"}",
+                "{\"failureType\":\"IllegalStateException\"}",
+                "{\"failureType\":\"IllegalStateException\",\"failureStage\":\"private\"}"
+            })
+    void rejectsAmbiguousOrUnknownToolFailuresDuringPreflight(String json) {
+        record(true, FULL);
+        var events = new ArrayList<>(store().load("one").events());
+        var error = events.get(5);
+        assertEquals(TOOL_ERROR, error.kind());
+        events.set(
+                5,
+                new ExecutionEvent(
+                        error.scenarioId(),
+                        error.executionId(),
+                        error.eventId(),
+                        error.sequence(),
+                        error.invocation(),
+                        error.kind(),
+                        error.provenance(),
+                        error.target(),
+                        error.timestamp(),
+                        null,
+                        null,
+                        EventJson.parseValue(json)));
+        store().record("legacy", "original", SUCCEEDED, events, INLINE);
+        var failure =
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> new LangChain4jReplay(store(), "legacy", "offline"));
+        assertEquals(
+                "REPLAY_INCOMPATIBLE_PAYLOAD kind=TOOL_ERROR sequence=5", failure.getMessage());
+        assertNull(failure.getCause());
     }
 
     @Test
@@ -314,9 +534,8 @@ class LangChain4jReplayTest {
                 "REPLAY_INCOMPATIBLE_PAYLOAD kind=MODEL_ERROR sequence=1", failure.getMessage());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void toolStatusAndEmptyContentsSurviveContextReplay(boolean reportedError) {
+    @Test
+    void emptySuccessfulContentsSurviveContextReplay() {
         var capture = new LangChain4jCapture("demo", "original", FULL);
         var model =
                 new ChatModel() {
@@ -336,20 +555,17 @@ class LangChain4jReplayTest {
                     @Override
                     public ToolExecutionResult executeWithContext(
                             ToolExecutionRequest request, InvocationContext context) {
-                        var result = ToolExecutionResult.builder().isError(reportedError);
-                        return reportedError
-                                ? result.resultText("private").build()
-                                : result.resultTextSupplier(() -> null).build();
+                        return ToolExecutionResult.builder().resultTextSupplier(() -> null).build();
                     }
                 };
         capture.tool(tool, STUBBED, () -> FIND).executeWithContext(CALL, null).resultContents();
-        capture.save(root, "one", reportedError ? FAILED : SUCCEEDED, INLINE);
+        capture.save(root, "one", SUCCEEDED, INLINE);
         var replay = new LangChain4jReplay(store(), "one", "offline");
         replay.model(() -> PLAN).chat(QUESTION);
         var result = replay.tool(() -> FIND).executeWithContext(CALL, null);
-        assertEquals(reportedError, result.isError());
+        assertFalse(result.isError());
         assertTrue(result.resultContents().isEmpty());
-        assertEquals(reportedError ? TOOL_ERROR : TOOL_RESULT, replay.events().getLast().kind());
+        assertEquals(TOOL_RESULT, replay.events().getLast().kind());
         replay.verifyComplete();
     }
 

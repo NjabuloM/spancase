@@ -46,6 +46,7 @@ class LangChain4jCaptureTest {
                             "callId",
                             "toolCalls",
                             "failureType",
+                            "failureStage",
                             "id",
                             "modelName",
                             "temperature",
@@ -595,7 +596,11 @@ class LangChain4jCaptureTest {
         assertSame(error, tool.executeWithContext(CALL, null));
         var last = capture.save(root, "error", FAILED, EXTERNAL).events().getLast();
         assertEquals(TOOL_ERROR, last.kind());
-        assertEquals(ChatPayloads.failure("ToolReportedError"), last.payload());
+        assertEquals(PARTIAL, last.payload().availability());
+        assertEquals(
+                new Scalar("ToolReportedError"),
+                ((ObjectValue) last.payload()).fields().get("failureType"));
+        assertFalse(EventJson.write(last).contains("private details"));
     }
 
     @Test
@@ -656,7 +661,11 @@ class LangChain4jCaptureTest {
                     events.get(first).invocation().id(), events.get(first + 2).invocation().id());
             assertEquals(1, events.get(first + 2).invocation().attempt());
             assertEquals(
-                    ChatPayloads.failure("IllegalArgumentException"),
+                    first == 0
+                            ? ChatPayloads.failure("IllegalArgumentException")
+                            : ChatPayloads.toolFailure(
+                                    "IllegalArgumentException",
+                                    ChatPayloads.ToolFailureStage.EXECUTION),
                     events.get(first + 1).payload());
         }
         assertEquals("primary", events.get(6).invocation().occurrenceKey());

@@ -123,6 +123,30 @@ class ReplaySessionTest {
     }
 
     @Test
+    void adapterRejectionLeavesTheAttemptAndWarningsUntouched() {
+        var store = store(root);
+        var events = retries(0);
+        store.record("example", "run", SUCCEEDED, events, RecordingStore.Storage.INLINE);
+        var replay = store.replay("example");
+        var request = events.getFirst();
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        replay.next(
+                                request,
+                                outcome -> {
+                                    assertEquals(events.get(1), outcome);
+                                    assertThrows(
+                                            IllegalStateException.class,
+                                            () -> replay.next(request));
+                                    throw new IllegalArgumentException("incompatible outcome");
+                                }));
+        assertTrue(replay.warnings().isEmpty());
+        assertEquals(events.get(1), replay.next(request));
+        assertEquals(MODEL_REQUEST_DRIFT_UNAVAILABLE, replay.warnings().getFirst().code());
+    }
+
+    @Test
     void failedChecksNeverShiftOrConsumeAttempts() {
         var store = store(root);
         var events = retries(-1);

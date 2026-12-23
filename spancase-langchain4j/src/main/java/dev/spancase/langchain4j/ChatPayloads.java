@@ -225,6 +225,25 @@ final class ChatPayloads {
         return new ObjectValue(Map.of("failureType", new Scalar(type)), Set.of());
     }
 
+    enum ToolFailureStage {
+        EXECUTION,
+        RESULT_READ
+    }
+
+    static Payload toolFailure(String type, ToolFailureStage stage) {
+        return new ObjectValue(
+                Map.of("failureType", new Scalar(type), "failureStage", new Scalar(stage.name())),
+                Set.of());
+    }
+
+    static Payload reportedError() {
+        // AI Services needs the original contents to build the next model message.
+        // Keep the status observable without retaining or inventing private error text.
+        return new ObjectValue(
+                Map.of("failureType", new Scalar("ToolReportedError"), "content", WITHHELD),
+                Set.of());
+    }
+
     private static <T> ArrayValue array(List<T> values, Function<T, Payload> project) {
         return new ArrayValue(values.stream().map(project).toList());
     }

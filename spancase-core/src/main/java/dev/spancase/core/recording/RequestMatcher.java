@@ -10,6 +10,7 @@ import dev.spancase.core.event.ExecutionEvent.Tool;
 import dev.spancase.core.event.Invocation;
 import dev.spancase.core.event.Payload.Availability;
 import java.util.*;
+import java.util.function.LongConsumer;
 
 /**
  * One sequential execution against a validated recording. Feed opening events in the order they
@@ -119,6 +120,10 @@ public final class RequestMatcher {
     }
 
     public Match match(ExecutionEvent request) {
+        return match(request, ignored -> {});
+    }
+
+    Match match(ExecutionEvent request, LongConsumer beforeConsume) {
         if (request.kind() != MODEL_REQUEST && request.kind() != TOOL_CALL)
             throw new IllegalArgumentException("Expected MODEL_REQUEST or TOOL_CALL");
         var incoming =
@@ -131,6 +136,7 @@ public final class RequestMatcher {
         var expected = group.attempts.get(group.next);
         var match =
                 incoming.kind() == TOOL_CALL ? tool(expected, incoming) : model(expected, incoming);
+        beforeConsume.accept(expected.sequence());
         executionId = incoming.executionId();
         bindings.put(incoming.invocation().id(), group);
         group.next++;

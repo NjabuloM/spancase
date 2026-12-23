@@ -6,6 +6,7 @@ import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.Invocation;
 import dev.spancase.core.recording.RequestMatcher.*;
 import java.util.*;
+import java.util.function.Consumer;
 
 /** One sequential replay. All attempts are checked before the first substitution. */
 public final class ReplaySession {
@@ -14,6 +15,7 @@ public final class ReplaySession {
     private final RequestMatcher matcher;
     private final Map<Long, ExecutionEvent> outcomes = new HashMap<>();
     private final List<Diagnostic> warnings = new ArrayList<>();
+    private boolean selecting;
 
     ReplaySession(
             Recording recording,
@@ -65,9 +67,20 @@ public final class ReplaySession {
 
     /** Select one outcome, including a recorded error. A failed match consumes nothing. */
     public ExecutionEvent next(ExecutionEvent request) {
-        var match = matcher.match(request);
-        match.warning().ifPresent(warnings::add);
-        return outcomes.get(match.recordedSequence());
+        return next(request, ignored -> {});
+    }
+
+    /** An adapter can reject a locally incompatible outcome before the attempt is consumed. */
+    public ExecutionEvent next(ExecutionEvent request, Consumer<ExecutionEvent> validate) {
+        if (selecting) throw new IllegalStateException("Replay selection is already in progress");
+        selecting = true;
+        try {
+            var match = matcher.match(request, sequence -> validate.accept(outcomes.get(sequence)));
+            match.warning().ifPresent(warnings::add);
+            return outcomes.get(match.recordedSequence());
+        } finally {
+            selecting = false;
+        }
     }
 
     public List<Diagnostic> warnings() {

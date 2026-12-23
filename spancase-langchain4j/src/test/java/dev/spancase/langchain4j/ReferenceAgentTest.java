@@ -55,6 +55,8 @@ class ReferenceAgentTest {
                     "additionalProperties",
                     "toolChoice",
                     "modelName",
+                    "failureType",
+                    "failureStage",
                     "finishReason");
 
     private static final CapturePolicy FULL =
@@ -74,7 +76,8 @@ class ReferenceAgentTest {
         public ChatResponse doChat(ChatRequest request) {
             if (request.messages().getLast() instanceof ToolExecutionResultMessage result) {
                 assertEquals("provider-call-7", result.id());
-                return ChatResponse.builder().aiMessage(AiMessage.from(result.text())).build();
+                var answer = Boolean.TRUE.equals(result.isError()) ? "Recovered" : result.text();
+                return ChatResponse.builder().aiMessage(AiMessage.from(answer)).build();
             }
             assertEquals("lookup_customer", request.toolSpecifications().getFirst().name());
             var call =
@@ -144,6 +147,79 @@ class ReferenceAgentTest {
             assertEquals(expected.get(i).kind(), actual.get(i).kind());
             assertEquals(expected.get(i).payload(), actual.get(i).payload());
         }
+    }
+
+    @Test
+    void reportedToolErrorWithPrivateContentStopsReplayBeforeAiServicesStarts(@TempDir Path root) {
+        var policy = policy(EnumSet.allOf(Category.class));
+        var capture = new LangChain4jCapture("lookup", "original", policy);
+        var model = capture.model(new ScriptedModel(), STUBBED, () -> Operation.positional("turn"));
+        var error =
+                contextTool(
+                        request ->
+                                ToolExecutionResult.builder()
+                                        .isError(true)
+                                        .resultText("private tool details")
+                                        .build());
+        var tool = capture.tool(error, STUBBED, () -> Operation.once("lookup"));
+        assertEquals("Recovered", assistant(model, tool).answer("Find a customer"));
+        var recording = capture.save(root, "reported", SUCCEEDED, INLINE);
+        assertEquals(6, recording.events().size());
+        assertEquals(TOOL_ERROR, recording.events().get(3).kind());
+        for (var event : recording.events())
+            assertFalse(EventJson.write(event).contains("private tool details"));
+        var store = new RecordingStore(root, "lookup", policy);
+        var failure =
+                assertThrows(
+                        RecordingException.class,
+                        () -> new LangChain4jReplay(store, "reported", "offline"));
+        assertEquals(RecordingException.Code.RECORDING_PAYLOAD_UNAVAILABLE, failure.code());
+        assertEquals(4, failure.eventNumber());
+    }
+
+    @Test
+    void replaysLazyFailureThroughAiServicesWithoutAdditionalModelCall(@TempDir Path root) {
+        var policy = policy(EnumSet.allOf(Category.class));
+        var capture = new LangChain4jCapture("lookup", "original", policy);
+        var model = capture.model(new ScriptedModel(), STUBBED, () -> Operation.positional("turn"));
+        var failure = new IllegalStateException("private read failure");
+        var lazy =
+                contextTool(
+                        request ->
+                                ToolExecutionResult.builder()
+                                        .resultTextSupplier(
+                                                () -> {
+                                                    throw failure;
+                                                })
+                                        .build());
+        var tool = capture.tool(lazy, STUBBED, () -> Operation.once("lookup"));
+        var original = assistant(model, tool);
+        assertSame(
+                failure,
+                assertThrows(
+                        IllegalStateException.class, () -> original.answer("Find a customer")));
+        var recorded = capture.save(root, "lazy", ExecutionEvent.Outcome.FAILED, INLINE);
+        assertEquals(4, recorded.events().size());
+        var replay =
+                new LangChain4jReplay(
+                        new RecordingStore(root, "lookup", policy), "lazy", "offline");
+        var turns = new AtomicInteger();
+        var agent =
+                assistant(
+                        replay.model(
+                                () -> {
+                                    turns.incrementAndGet();
+                                    return Operation.positional("turn");
+                                }),
+                        replay.tool(() -> Operation.once("lookup")));
+        var observed =
+                assertThrows(IllegalStateException.class, () -> agent.answer("Find a customer"));
+        assertNull(observed.getMessage());
+        assertEquals(1, turns.get());
+        assertEquals(
+                List.of(MODEL_REQUEST, MODEL_RESPONSE, TOOL_CALL, TOOL_ERROR),
+                replay.events().stream().map(ExecutionEvent::kind).toList());
+        replay.verifyComplete();
     }
 
     private enum LazyResult {

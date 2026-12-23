@@ -15,7 +15,7 @@ final class ReplayPayloads {
     private final Map<Long, ChatResponse> models = new HashMap<>();
     private final Map<Long, String> results = new HashMap<>();
     private final Map<Long, Supplier<RuntimeException>> failures = new HashMap<>();
-    private final Set<Long> reportedErrors = new HashSet<>();
+    private final Set<Long> readFailures = new HashSet<>();
 
     ReplayPayloads(Recording recording) {
         var pending = new HashMap<String, List<ToolExecutionRequest>>();
@@ -53,11 +53,19 @@ final class ReplayPayloads {
                         }
                     }
                     case TOOL_RESULT -> results.put(sequence, result(payload));
-                    case MODEL_ERROR, TOOL_ERROR -> {
-                        var type = text(fields(payload, "failureType"), "failureType");
-                        if (event.kind() == ExecutionEvent.Kind.TOOL_ERROR
-                                && "ToolReportedError".equals(type)) reportedErrors.add(sequence);
-                        else failures.put(sequence, failure(type));
+                    case MODEL_ERROR ->
+                            failures.put(
+                                    sequence,
+                                    failure(text(fields(payload, "failureType"), "failureType")));
+                    case TOOL_ERROR -> {
+                        // Legacy failures lack timing evidence. Guessing can change the
+                        // control flow of AI Services, so reject them during preflight.
+                        var fields = fields(payload, "failureType", "failureStage");
+                        var stage =
+                                ChatPayloads.ToolFailureStage.valueOf(text(fields, "failureStage"));
+                        if (stage == ChatPayloads.ToolFailureStage.RESULT_READ)
+                            readFailures.add(sequence);
+                        failures.put(sequence, failure(text(fields, "failureType")));
                     }
                     case MODEL_REQUEST, FINAL_OUTPUT -> {}
                 }
@@ -82,13 +90,12 @@ final class ReplayPayloads {
         return results.get(sequence);
     }
 
-    boolean reportedError(long sequence) {
-        return reportedErrors.contains(sequence);
+    boolean failsOnRead(long sequence) {
+        return readFailures.contains(sequence);
     }
 
-    void throwIfFailure(long sequence) {
-        var failure = failures.get(sequence);
-        if (failure != null) throw failure.get();
+    RuntimeException exception(long sequence) {
+        return failures.get(sequence).get();
     }
 
     private static ChatResponse response(Payload payload) {
