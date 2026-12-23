@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,6 +32,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class ReferenceAgentTest {
+    private static final List<ExecutionEvent.Kind> LOOKUP_EVENTS =
+            List.of(
+                    MODEL_REQUEST,
+                    MODEL_RESPONSE,
+                    TOOL_CALL,
+                    TOOL_RESULT,
+                    MODEL_REQUEST,
+                    MODEL_RESPONSE);
+
     private interface Assistant {
         String answer(String prompt);
     }
@@ -72,8 +82,11 @@ class ReferenceAgentTest {
     }
 
     private static final class ScriptedModel implements ChatModel {
+        private int calls;
+
         @Override
         public ChatResponse doChat(ChatRequest request) {
+            calls++;
             if (request.messages().getLast() instanceof ToolExecutionResultMessage result) {
                 assertEquals("provider-call-7", result.id());
                 var answer = Boolean.TRUE.equals(result.isError()) ? "Recovered" : result.text();
@@ -91,6 +104,10 @@ class ReferenceAgentTest {
     }
 
     private static Assistant assistant(ChatModel model, ToolExecutor tool) {
+        return assistantBuilder(model, tool).build();
+    }
+
+    private static AiServices<Assistant> assistantBuilder(ChatModel model, ToolExecutor tool) {
         var spec =
                 ToolSpecification.builder()
                         .name("lookup_customer")
@@ -103,37 +120,100 @@ class ReferenceAgentTest {
                         .build();
         return AiServices.builder(Assistant.class)
                 .chatModel(model)
-                .toolProvider(request -> ToolProviderResult.builder().add(spec, tool).build())
-                .build();
+                .toolProvider(request -> ToolProviderResult.builder().add(spec, tool).build());
+    }
+
+    private static String findCustomer(ChatModel model, ToolExecutor tool) {
+        // Surface the original matcher failure instead of feeding it back to the model.
+        return assistantBuilder(model, tool)
+                .toolExecutionErrorHandler(ToolExecutionErrorHandler.failInvocation())
+                .build()
+                .answer("Find a customer");
     }
 
     private static LangChain4jCapture run(CapturePolicy policy) {
         var capture = new LangChain4jCapture("lookup", "run-1", policy);
-        var model =
-                capture.model(
-                        new ScriptedModel(), STUBBED, () -> Operation.positional("model-turn"));
+        var script = new ScriptedModel();
+        var lookups = new AtomicInteger();
+        var model = capture.model(script, STUBBED, () -> Operation.positional("model-turn"));
         var tool =
                 capture.tool(
                         (request, memoryId) -> {
+                            lookups.incrementAndGet();
                             assertEquals("{\"customerId\":\"42\"}", request.arguments());
                             return "Customer 42";
                         },
                         STUBBED,
                         () -> Operation.once("lookup"));
-        assertEquals("Customer 42", assistant(model, tool).answer("Find a customer"));
+        assertEquals("Customer 42", findCustomer(model, tool));
+        assertEquals(2, script.calls);
+        assertEquals(1, lookups.get());
         return capture;
+    }
+
+    @Test
+    void demonstratesOfflineReplayAndToolMismatch(@TempDir Path root) {
+        var saved = run(FULL).save(root, "example", SUCCEEDED, INLINE);
+        assertEquals(LOOKUP_EVENTS, saved.events().stream().map(ExecutionEvent::kind).toList());
+        System.out.println("RECORD      PASS  Two model turns and one customer lookup recorded");
+
+        var store = new RecordingStore(root, "lookup", FULL);
+        replayLookup(offline(store, "replay"));
+        System.out.println("REPLAY      PASS  All six events verified offline");
+
+        rejectWrongCustomer(offline(store, "regression"));
+        System.out.println("REGRESSION  PASS  Wrong customer ID rejected (REPLAY_TOOL_MISMATCH)");
+    }
+
+    private static LangChain4jReplay offline(RecordingStore store, String executionId) {
+        return new LangChain4jReplay(
+                store, "example", executionId, RequestMatcher.DriftPolicy.FAIL, Normalization.NONE);
+    }
+
+    private static void replayLookup(LangChain4jReplay replay) {
+        var model = replay.model(() -> Operation.positional("model-turn"));
+        var tool = replay.tool(() -> Operation.once("lookup"));
+        assertEquals("Customer 42", findCustomer(model, tool));
+        replay.verifyComplete();
+        assertTrue(replay.warnings().isEmpty());
+        assertEquals(LOOKUP_EVENTS, replay.events().stream().map(ExecutionEvent::kind).toList());
+        for (var event : replay.events())
+            assertEquals(ExecutionEvent.Provenance.RECORDED, event.provenance());
+    }
+
+    private static void rejectWrongCustomer(LangChain4jReplay replay) {
+        var model = replay.model(() -> Operation.positional("model-turn"));
+        var tool = replay.tool(() -> Operation.once("lookup"));
+        var buggyLookup =
+                contextTool(
+                        (request, context) -> {
+                            assertEquals("{\"customerId\":\"42\"}", request.arguments());
+                            // The application changes just the ID after the recorded model has made
+                            // its decision.
+                            var forwarded =
+                                    request.toBuilder()
+                                            .arguments("{\"customerId\":\"43\"}")
+                                            .build();
+                            return tool.executeWithContext(forwarded, context);
+                        });
+        var failure =
+                assertThrowsExactly(
+                        RequestMatcher.Failure.class, () -> findCustomer(model, buggyLookup));
+        assertEquals(RequestMatcher.Code.REPLAY_TOOL_MISMATCH, failure.code());
+        assertEquals("lookup", failure.diagnostic().invocation().operation());
+        assertTrue(
+                replay.unconsumed().stream()
+                        .anyMatch(d -> d.invocation().operation().equals("lookup")));
+        assertEquals(
+                List.of(MODEL_REQUEST, MODEL_RESPONSE),
+                replay.events().stream().map(ExecutionEvent::kind).toList());
+        assertThrowsExactly(IllegalStateException.class, replay::verifyComplete);
     }
 
     @Test
     void replaysCommittedLookupWithoutAProviderOrToolImplementation() {
         var store = new RecordingStore(Path.of("src/test/resources/fixtures"), "lookup", FULL);
-        var replay =
-                new LangChain4jReplay(
-                        store,
-                        "example",
-                        "offline",
-                        RequestMatcher.DriftPolicy.FAIL,
-                        Normalization.NONE);
+        var replay = offline(store, "offline");
         var model = replay.model(() -> Operation.positional("model-turn"));
         var tool = replay.tool(() -> Operation.once("lookup"));
         assertEquals("Customer 42", assistant(model, tool).answer("Find a customer"));
@@ -230,6 +310,11 @@ class ReferenceAgentTest {
 
     private static ToolExecutor contextTool(
             Function<ToolExecutionRequest, ToolExecutionResult> result) {
+        return contextTool((request, context) -> result.apply(request));
+    }
+
+    private static ToolExecutor contextTool(
+            BiFunction<ToolExecutionRequest, InvocationContext, ToolExecutionResult> result) {
         return new ToolExecutor() {
             @Override
             public String execute(ToolExecutionRequest request, Object id) {
@@ -239,7 +324,7 @@ class ReferenceAgentTest {
             @Override
             public ToolExecutionResult executeWithContext(
                     ToolExecutionRequest request, InvocationContext context) {
-                return result.apply(request);
+                return result.apply(request, context);
             }
         };
     }
@@ -507,15 +592,7 @@ class ReferenceAgentTest {
             assertEquals(expected.provenance(), actual.provenance());
             assertEquals(expected.payload(), actual.payload());
         }
-        assertEquals(
-                List.of(
-                        MODEL_REQUEST,
-                        MODEL_RESPONSE,
-                        TOOL_CALL,
-                        TOOL_RESULT,
-                        MODEL_REQUEST,
-                        MODEL_RESPONSE),
-                events.stream().map(ExecutionEvent::kind).toList());
+        assertEquals(LOOKUP_EVENTS, events.stream().map(ExecutionEvent::kind).toList());
         assertEquals(Set.of(0L, 4L), loaded.requestFingerprints().keySet());
         for (int i = 0; i < events.size(); i += 2) {
             var opening = events.get(i);
