@@ -4,7 +4,7 @@
 
 SpanCase is a Java-first agent testing framework for deterministic replay, executable behavioural contracts and regression analysis. OpenTelemetry interoperability is optional.
 
-Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md), [recording storage and validation](docs/recording-storage.md) and [request matching with drift reports](docs/request-matching.md). The LangChain4j adapter supports [capture](docs/langchain4j-capture.md) and [offline replay](docs/deterministic-replay.md) of sequential, non-streaming model and tool interactions. Contracts are still planned. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
+Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md), [recording storage and validation](docs/recording-storage.md), [request matching with drift reports](docs/request-matching.md) and [behavioural contracts](docs/behavioral-contracts.md). The LangChain4j adapter supports [capture](docs/langchain4j-capture.md) and [offline replay](docs/deterministic-replay.md) of sequential, non-streaming model and tool interactions. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
 
 ## Quick start
 
@@ -37,6 +37,10 @@ The [runnable test](spancase-langchain4j/src/test/java/dev/spancase/langchain4j/
 **The build passes because SpanCase rejects the wrong ID** before returning any recorded customer data. The test fails if the lookup succeeds or SpanCase reports a different error.
 
 Replay runs the Java orchestration and request matching again. Model decisions and tool results come from the recording, so replay cannot predict how a live model would answer a changed prompt. The adapter supports sequential, non-streaming calls. Inspect the [six-event example](spancase-langchain4j/src/test/resources/fixtures/lookup/recordings/example/events.jsonl) or read the [offline replay guide](docs/deterministic-replay.md).
+
+## Check agent behaviour
+
+The [customer lookup contracts](docs/behavioral-contracts.md#check-the-customer-lookup) require one approved lookup, validate its customer ID and limit the agent to two model calls. Apply the same Java rules to captured events, a recording or a replay. A check that needs redacted evidence returns `NOT_EVALUATED`. Other checks can still use the available fields.
 
 ## Build
 

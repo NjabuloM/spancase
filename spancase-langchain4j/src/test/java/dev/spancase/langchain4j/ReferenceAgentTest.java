@@ -1,5 +1,6 @@
 package dev.spancase.langchain4j;
 
+import static dev.spancase.core.contract.Contracts.*;
 import static dev.spancase.core.event.ExecutionEvent.Kind.*;
 import static dev.spancase.core.event.ExecutionEvent.Outcome.SUCCEEDED;
 import static dev.spancase.core.event.ExecutionEvent.Provenance.STUBBED;
@@ -16,6 +17,7 @@ import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.tool.*;
+import dev.spancase.core.contract.ContractResult;
 import dev.spancase.core.event.*;
 import dev.spancase.core.event.Payload.*;
 import dev.spancase.core.recording.*;
@@ -208,6 +210,31 @@ class ReferenceAgentTest {
                 List.of(MODEL_REQUEST, MODEL_RESPONSE),
                 replay.events().stream().map(ExecutionEvent::kind).toList());
         assertThrowsExactly(IllegalStateException.class, replay::verifyComplete);
+    }
+
+    @Test
+    void checksTheSameContractsOnCapturedAndReplayedLookups() {
+        var rules =
+                of(
+                        require("lookup", tool("lookup_customer")),
+                        allowTools("approved", Set.of("lookup_customer")),
+                        atMost("turns", modelCalls(), 2),
+                        atMost("lookups", toolCalls(), 1),
+                        arguments(
+                                "customer-id",
+                                "lookup_customer",
+                                "/customerId",
+                                "{\"const\":\"42\"}"),
+                        noToolErrors("tool-errors"));
+        var captured = rules.evaluate(run(FULL).events());
+        assertEquals(6, captured.size());
+        for (var result : captured) assertEquals(ContractResult.Status.PASSED, result.status());
+
+        var store = new RecordingStore(Path.of("src/test/resources/fixtures"), "lookup", FULL);
+        var replay = offline(store, "contracts");
+        replayLookup(replay);
+        assertEquals(captured, rules.evaluate(replay.events()));
+        assertEquals(captured, rules.evaluate(store.load("example").events()));
     }
 
     @Test
