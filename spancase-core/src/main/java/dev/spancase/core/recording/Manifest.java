@@ -13,6 +13,8 @@ import dev.spancase.core.event.EventJson;
 import dev.spancase.core.event.ExecutionEvent.Outcome;
 import dev.spancase.core.recording.RecordingException.Context;
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.*;
 
@@ -49,7 +51,7 @@ record Manifest(
             String normalisationProfile,
             String normalisationVersion) {}
 
-    static final Matching IDENTITY = new Matching("payload-v1", "identity", "1");
+    static final Matching IDENTITY = new Matching("model-request-v2", "identity", "1");
     static final String STREAM = "events.jsonl";
 
     private static final JsonMapper JSON =
@@ -127,5 +129,13 @@ record Manifest(
 
     static boolean digest(String value) {
         return value != null && value.matches("[0-9a-f]{64}");
+    }
+
+    static String sha(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 }

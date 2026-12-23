@@ -38,11 +38,13 @@ final class EventSequence {
         var nextPositions = new HashMap<Operation, Integer>();
         var addresses = new HashSet<Address>();
         var latest = new HashMap<String, ExecutionEvent>();
+        var groupTargets = new HashMap<String, ExecutionEvent.Target>();
         var pending = new LinkedHashMap<String, Integer>();
         long previous = -1;
         for (int index = 0; index < events.size(); index++) {
             var location = context.at(index + 1);
             ExecutionEvent event = events.get(index);
+            if (event == null) throw location.error(RECORDING_INVALID);
             Invocation invocation = event.invocation();
             if (!context.scenario().equals(event.scenarioId())
                     || !executionId.equals(event.executionId())
@@ -77,9 +79,18 @@ final class EventSequence {
                         ? invocation.attempt() != 0
                         : prior.outcome() != Outcome.FAILED
                                 || !address.equals(new Address(prior.invocation()))
-                                || invocation.attempt() != prior.invocation().attempt() + 1
-                                || !event.target().equals(prior.target()))
+                                || invocation.attempt() != prior.invocation().attempt() + 1)
                     throw location.error(RECORDING_INVALID);
+                // A setup failure can obscure the target of this attempt only. Keep the
+                // group's target separate from the opening event used to check its outcome.
+                var target = event.target();
+                if (prior != null)
+                    target =
+                            groupTargets
+                                    .get(invocation.id())
+                                    .retryTarget(target)
+                                    .orElseThrow(() -> location.error(RECORDING_INVALID));
+                groupTargets.put(invocation.id(), target);
                 pending.put(invocation.id(), index + 1);
             } else if (prior == null
                     || pending.remove(invocation.id()) == null
@@ -87,6 +98,8 @@ final class EventSequence {
                     || !event.target().equals(prior.target())
                     || event.provenance() != prior.provenance()) {
                 throw location.error(RECORDING_INVALID);
+            } else if (event.outcome() == Outcome.SUCCEEDED) {
+                groupTargets.remove(invocation.id());
             }
         }
         if (!pending.isEmpty())

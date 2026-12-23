@@ -1,7 +1,6 @@
 package dev.spancase.langchain4j;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
-import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.Invocation;
 import java.util.*;
 
@@ -11,7 +10,15 @@ final class Invocations {
 
     private record Address(Scope scope, String key, Integer position) {}
 
-    private record Attempt(Invocation invocation, ExecutionEvent.Target target, boolean failed) {}
+    // Delegate names can be arbitrary strings. Never use these values as event labels.
+    private record RetryTarget(String provider, String name, String profile) {
+        @Override
+        public String toString() {
+            return "RetryTarget[private]";
+        }
+    }
+
+    private record Attempt(Invocation invocation, RetryTarget groupTarget, boolean failed) {}
 
     private final Map<Scope, Operation.Mode> modes = new HashMap<>();
     private final Map<Scope, Integer> counts = new HashMap<>();
@@ -23,11 +30,16 @@ final class Invocations {
     private final Map<String, String> owners = new HashMap<>();
     private final Set<String> ambiguous = new HashSet<>();
 
-    void closeResponse() {
+    private void closeResponse() {
         parent = null;
         tools.clear();
         owners.clear();
         ambiguous.clear();
+    }
+
+    void close() {
+        closeResponse();
+        attempts.clear();
     }
 
     void consumed(String callId) {
@@ -42,7 +54,19 @@ final class Invocations {
         }
     }
 
-    Invocation start(Operation operation, ExecutionEvent.Target target, ToolExecutionRequest tool) {
+    Invocation startModel(Operation operation, String provider, String name, String profile) {
+        // A setup failure has no provider and cannot establish or replace a target.
+        return start(
+                operation,
+                provider == null ? null : new RetryTarget(provider, name, profile),
+                null);
+    }
+
+    Invocation startTool(Operation operation, ToolExecutionRequest tool) {
+        return start(operation, new RetryTarget(null, tool.name(), null), tool);
+    }
+
+    private Invocation start(Operation operation, RetryTarget target, ToolExecutionRequest tool) {
         if (tool == null) {
             // A new turn closes the previous response's sequential tool window.
             closeResponse();
@@ -64,7 +88,10 @@ final class Invocations {
         var address = new Address(scope, operation.key(), position);
         var prior = attempts.get(address);
         if (operation.retrying()) {
-            if (prior == null || !prior.failed() || !prior.target().equals(target)) throw invalid();
+            if (prior == null || !prior.failed()) throw invalid();
+            if (target == null) target = prior.groupTarget();
+            else if (prior.groupTarget() != null && !prior.groupTarget().equals(target))
+                throw invalid();
         } else if (prior != null) throw invalid();
 
         var invocation =
@@ -84,10 +111,12 @@ final class Invocations {
         return invocation;
     }
 
-    void failed(Invocation invocation, ExecutionEvent.Target target) {
+    void complete(Invocation invocation, boolean failed) {
         var scope = new Scope(invocation.parentId(), invocation.operation());
         var address = new Address(scope, invocation.occurrenceKey(), invocation.position());
-        attempts.put(address, new Attempt(invocation, target, true));
+        // Only failed attempts can be retried. Release the unfiltered target after success.
+        var target = failed ? attempts.get(address).groupTarget() : null;
+        attempts.put(address, new Attempt(invocation, target, failed));
     }
 
     private static IllegalStateException invalid() {

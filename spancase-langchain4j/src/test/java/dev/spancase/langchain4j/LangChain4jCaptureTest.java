@@ -9,6 +9,7 @@ import static dev.spancase.core.recording.RecordingStore.Storage.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
+import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.*;
 import dev.langchain4j.invocation.InvocationContext;
 import dev.langchain4j.model.ModelProvider;
@@ -19,6 +20,7 @@ import dev.langchain4j.service.tool.*;
 import dev.spancase.core.event.*;
 import dev.spancase.core.event.Payload.*;
 import dev.spancase.core.recording.*;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -26,6 +28,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -46,6 +49,8 @@ class LangChain4jCaptureTest {
                             "id",
                             "modelName",
                             "temperature",
+                            "tools",
+                            "description",
                             "outputLimit",
                             "password",
                             "items"),
@@ -114,6 +119,15 @@ class LangChain4jCaptureTest {
         assertSame(listResponse, decorated.chat(list));
         assertEquals(3, count.get());
         var saved = capture.save(root, "overloads", SUCCEEDED, INLINE);
+        assertTrue(saved.requestFingerprints().isEmpty());
+        assertEquals(PARTIAL, saved.events().getFirst().payload().availability());
+        var comparison =
+                new RecordingStore(root, "demo", FULL)
+                        .matcher("overloads")
+                        .match(saved.events().getFirst());
+        assertEquals(
+                RequestMatcher.Code.MODEL_REQUEST_DRIFT_UNAVAILABLE,
+                comparison.warning().orElseThrow().code());
         var expected = List.of("hi", "custom", "array", "array response", "list", "list response");
         assertEquals(expected.size(), saved.events().size());
         for (int i = 0; i < expected.size(); i++) {
@@ -122,6 +136,271 @@ class LangChain4jCaptureTest {
             assertTrue(
                     EventJson.writePayload(event.payload())
                             .contains("\"" + expected.get(i) + "\""));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedMergePreservesTheAttemptBeforeANewTurnOrExplicitRetry(boolean retry) {
+        var failure = new IllegalArgumentException("private merge details");
+        var merges = new AtomicInteger();
+        var defaults =
+                new DefaultChatRequestParameters(DefaultChatRequestParameters.builder()) {
+                    @Override
+                    public ChatRequestParameters overrideWith(ChatRequestParameters parameters) {
+                        if (merges.getAndIncrement() == 0) throw failure;
+                        return ChatRequestParameters.builder().modelName("internal-model").build();
+                    }
+                };
+        var reads = new AtomicInteger();
+        var calls = new AtomicInteger();
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public ChatRequestParameters defaultRequestParameters() {
+                        reads.incrementAndGet();
+                        return defaults;
+                    }
+
+                    @Override
+                    public ChatResponse doChat(ChatRequest actual) {
+                        calls.incrementAndGet();
+                        assertEquals("internal-model", actual.modelName());
+                        return ChatResponse.builder().aiMessage(AiMessage.from("ok")).build();
+                    }
+                };
+        var turn = Operation.positional("turn");
+        var operations = new ArrayDeque<>(List.of(turn, retry ? turn.retry() : turn));
+        var model = capture.model(delegate, STUBBED, operations::remove);
+        assertSame(failure, assertThrows(IllegalArgumentException.class, () -> model.chat(INPUT)));
+        assertEquals(2, capture.events().size());
+        assertEquals("ok", model.chat("hello"));
+        var saved = capture.save(root, "merge", SUCCEEDED, INLINE);
+        var events = saved.events();
+        assertEquals(
+                List.of(MODEL_REQUEST, MODEL_ERROR, MODEL_REQUEST, MODEL_RESPONSE),
+                events.stream().map(ExecutionEvent::kind).toList());
+        assertEquals(REDACTED, events.getFirst().payload().availability());
+        assertEquals(ChatPayloads.failure("IllegalArgumentException"), events.get(1).payload());
+        assertEquals(Set.of(2L), saved.requestFingerprints().keySet());
+        var first = events.getFirst().invocation();
+        var second = events.get(2).invocation();
+        assertEquals(retry, first.id().equals(second.id()));
+        assertEquals(retry ? 1 : 0, second.attempt());
+        assertEquals(retry ? 0 : 1, second.position());
+        assertEquals(2, reads.get());
+        assertEquals(2, merges.get());
+        assertEquals(1, calls.get());
+        assertTrue(operations.isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "false, true, internal-B, false",
+        "true, false, internal-B, false",
+        "true, true, internal-B, false",
+        "true, true, internal-A, true",
+        "false, true, internal-A, true"
+    })
+    void retryChecksTheEstablishedModelBeforeDelegationAndMasking(
+            boolean mask, boolean setupFailure, String lastName, boolean allowed) throws Exception {
+        var policy =
+                mask
+                        ? new CapturePolicy(
+                                FULL.enabled(),
+                                Set.of(
+                                        "modelName",
+                                        "messages",
+                                        "role",
+                                        "content",
+                                        "failureType",
+                                        "message"),
+                                Map.of(),
+                                Set.of(),
+                                Map.of("hide", "internal-"))
+                        : FULL;
+        var run = new LangChain4jCapture("demo", "run", policy);
+        var turn = Operation.once("turn");
+        var delegates = new AtomicInteger();
+        var first =
+                run.model(
+                        model(
+                                () -> {
+                                    delegates.incrementAndGet();
+                                    throw new IllegalArgumentException("first attempt");
+                                }),
+                        STUBBED,
+                        () -> turn);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> first.chat(INPUT.toBuilder().modelName("internal-A").build()));
+        if (setupFailure) {
+            var setup =
+                    run.model(
+                            new ChatModel() {
+                                @Override
+                                public ChatRequestParameters defaultRequestParameters() {
+                                    throw new IllegalArgumentException("setup");
+                                }
+                            },
+                            STUBBED,
+                            turn::retry);
+            assertThrows(IllegalArgumentException.class, () -> setup.chat(INPUT));
+        }
+        var last =
+                run.model(
+                        model(
+                                () -> {
+                                    delegates.incrementAndGet();
+                                    return AiMessage.from("ok");
+                                }),
+                        STUBBED,
+                        turn::retry);
+        var request = INPUT.toBuilder().modelName(lastName).build();
+        if (allowed) {
+            assertEquals("ok", last.chat(request).aiMessage().text());
+            assertEquals(2, delegates.get());
+            var saved = run.save(root, "retry", SUCCEEDED, INLINE);
+            assertEquals(2, saved.events().getLast().invocation().attempt());
+            if (mask) {
+                assertTrue(saved.requestFingerprints().isEmpty());
+                assertFalse(
+                        Files.readString(root.resolve("demo/recordings/retry/events.jsonl"))
+                                .contains("internal-"));
+            }
+        } else {
+            var error = assertThrows(IllegalStateException.class, () -> last.chat(request));
+            assertFalse(error.getMessage().contains("internal-"));
+            assertEquals(1, delegates.get());
+            assertThrows(
+                    IllegalStateException.class, () -> run.save(root, "invalid", FAILED, INLINE));
+        }
+        if (mask)
+            for (var event : run.events())
+                assertFalse(EventJson.write(event).contains("internal-"));
+    }
+
+    @Test
+    void unrecordableSetupFailurePreservesOriginalExceptionAndPreventsPublication() {
+        var failure = new IllegalStateException("private details");
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public ChatRequestParameters defaultRequestParameters() {
+                        throw failure;
+                    }
+                };
+        var model = capture.model(delegate, STUBBED, () -> Operation.once("unsafe operation"));
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> model.chat(INPUT)));
+        assertThrows(
+                IllegalStateException.class, () -> capture.save(root, "invalid", FAILED, INLINE));
+    }
+
+    @Test
+    void failureInInheritedRequestConstructionCannotDisappearFromTheRecording() {
+        var model =
+                capture.model(
+                        model(() -> fail("unexpected delegation")),
+                        STUBBED,
+                        () -> Operation.once("turn"));
+        assertThrows(IllegalArgumentException.class, () -> model.chat(List.<ChatMessage>of()));
+        var saved = capture.save(root, "construction", FAILED, INLINE);
+        assertEquals(
+                List.of(MODEL_REQUEST, MODEL_ERROR),
+                saved.events().stream().map(ExecutionEvent::kind).toList());
+        assertTrue(saved.requestFingerprints().isEmpty());
+    }
+
+    @Test
+    void matchingSeesEffectiveToolAndSamplingDefaultsWithoutApplyingThemTwice() {
+        var baseline = sample(0.4, "lookup", INPUT);
+        baseline.save(root, "defaults", SUCCEEDED, INLINE);
+        var store = new RecordingStore(root, "demo", FULL);
+        var recorded = store.load("defaults");
+        assertEquals(Set.of(0L), recorded.requestFingerprints().keySet());
+        for (var changed : List.of(sample(0.9, "lookup", INPUT), sample(0.4, "search", INPUT))) {
+            var match = store.matcher("defaults").match(changed.events().getFirst());
+            assertEquals(
+                    RequestMatcher.Code.MODEL_REQUEST_DRIFT, match.warning().orElseThrow().code());
+        }
+        var explicit = sample(0.9, "lookup", INPUT.toBuilder().temperature(0.4).build());
+        assertEquals(
+                RequestMatcher.Comparison.EQUAL,
+                store.matcher("defaults").match(explicit.events().getFirst()).comparison());
+    }
+
+    private static LangChain4jCapture sample(
+            double temperature, String tool, ChatRequest explicit) {
+        var run = new LangChain4jCapture("demo", "run", FULL);
+        var defaultsRead = new AtomicInteger();
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public ChatRequestParameters defaultRequestParameters() {
+                        defaultsRead.incrementAndGet();
+                        return ChatRequestParameters.builder()
+                                .temperature(temperature)
+                                .toolSpecifications(ToolSpecification.builder().name(tool).build())
+                                .build();
+                    }
+
+                    @Override
+                    public ChatResponse doChat(ChatRequest actual) {
+                        assertEquals(
+                                explicit.temperature() == null
+                                        ? temperature
+                                        : explicit.temperature(),
+                                actual.temperature());
+                        assertEquals(tool, actual.toolSpecifications().getFirst().name());
+                        return ChatResponse.builder().aiMessage(AiMessage.from("answer")).build();
+                    }
+                };
+        run.model(delegate, STUBBED, () -> Operation.once("plan")).chat(explicit);
+        assertEquals(1, defaultsRead.get());
+        return run;
+    }
+
+    @Test
+    void retryComparesNamesEvenWhenNeitherCanBeAnEventLabel() {
+        var turn = Operation.once("turn");
+        var first =
+                capture.model(
+                        model(
+                                () -> {
+                                    throw new IllegalStateException("delegate failure");
+                                }),
+                        STUBBED,
+                        () -> turn);
+        var retry = capture.model(model(() -> fail("unexpected delegation")), STUBBED, turn::retry);
+        assertThrows(
+                IllegalStateException.class,
+                () -> first.chat(INPUT.toBuilder().modelName("").build()));
+        assertThrows(
+                IllegalStateException.class,
+                () -> retry.chat(INPUT.toBuilder().modelName("model\n").build()));
+        assertEquals(2, capture.events().size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"org/my-model", "", "model\n"})
+    void delegateDecidesWhetherNonLabelModelNamesAreValid(String name) {
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public ChatResponse doChat(ChatRequest request) {
+                        assertEquals(name, request.modelName());
+                        return ChatResponse.builder().aiMessage(AiMessage.from("ok")).build();
+                    }
+                };
+        for (var policy : List.of(CapturePolicy.metadataOnly(), FULL)) {
+            var run = new LangChain4jCapture("demo", "run", policy);
+            var model = run.model(delegate, STUBBED, () -> Operation.once("turn"));
+            assertEquals(
+                    "ok", model.chat(INPUT.toBuilder().modelName(name).build()).aiMessage().text());
+            var recording = run.save(root, policy == FULL ? "full" : "metadata", SUCCEEDED, INLINE);
+            assertEquals(2, recording.events().size());
+            for (var event : recording.events())
+                assertNull(((ExecutionEvent.Model) event.target()).name());
         }
     }
 
@@ -145,10 +424,14 @@ class LangChain4jCaptureTest {
         model.chat(INPUT.toBuilder().temperature(0.25).maxOutputTokens(80).build());
         model.chat(INPUT.toBuilder().modelName("org/model").build());
         var events = capture.save(root, "defaults", SUCCEEDED, INLINE).events();
-        assertEquals(new ExecutionEvent.Model("OTHER", "small"), events.getFirst().target());
-        assertEquals(new ExecutionEvent.Model("OTHER", null), events.get(2).target());
+        assertEquals(
+                new ExecutionEvent.Model("OTHER", "small", "effective-v1"),
+                events.getFirst().target());
+        assertEquals(
+                new ExecutionEvent.Model("OTHER", null, "effective-v1"), events.get(2).target());
         var request = (ObjectValue) events.getFirst().payload();
         assertEquals(CAPTURED, request.availability());
+        assertEquals(new Scalar("small"), request.fields().get("modelName"));
         assertEquals(new Scalar(80), request.fields().get("outputLimit"));
         assertEquals(
                 new Scalar(new java.math.BigDecimal("0.25")), request.fields().get("temperature"));

@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 
 /** Canonical JSON for a single event. The bundle owns the schema version and JSONL framing. */
 public final class EventJson {
-    public static final String CURRENT_VERSION = "1.0.0";
+    public static final String CURRENT_VERSION = "1.1.0";
     private static final Pattern VERSION =
             Pattern.compile("(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}");
     static final int MAX_DEPTH = 128;
@@ -90,6 +90,8 @@ public final class EventJson {
             case Model model -> {
                 if (model.provider() != null) node.put("provider", model.provider());
                 if (model.name() != null) node.put("model", model.name());
+                if (model.inputProfile() != null) node.put("inputProfile", model.inputProfile());
+                if (model.metadataWithheld()) node.put("modelMetadataWithheld", true);
             }
             case Tool tool -> node.put("toolName", tool.name());
             case null -> {}
@@ -264,12 +266,23 @@ public final class EventJson {
     }
 
     private static Target target(JsonNode node, Kind kind) {
+        boolean hasModel =
+                node.has("model")
+                        || node.has("provider")
+                        || node.has("inputProfile")
+                        || node.has("modelMetadataWithheld");
         if (node.has("toolName")) {
-            if (node.has("model") || node.has("provider")) throw invalid();
+            if (hasModel) throw invalid();
             return new Tool(text(node, "toolName"));
         }
-        if (kind == Kind.FINAL_OUTPUT && !node.has("model") && !node.has("provider")) return null;
-        return new Model(optional(node, "provider"), optional(node, "model"));
+        if (kind == Kind.FINAL_OUTPUT && !hasModel) return null;
+        if (node.has("modelMetadataWithheld") && !node.get("modelMetadataWithheld").isBoolean())
+            throw invalid();
+        return new Model(
+                optional(node, "provider"),
+                optional(node, "model"),
+                optional(node, "inputProfile"),
+                node.path("modelMetadataWithheld").asBoolean(false));
     }
 
     private static long integer(JsonNode node, String field) {

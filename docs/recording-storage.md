@@ -54,13 +54,15 @@ Under `fixtures/lookup/recordings/review-1/`, the store writes these files.
 
 `N` is the one-based event line. The reference in an event, for example `{"reference":"payloads/2.txt"}`, must match its manifest entry. Incomplete payload trees remain inline so each unavailable field retains its reason. External values follow the same [codec limits](ADR/ADR-001-execution-event-model.md#codec-limits). Preserve the [Git attributes](../.gitattributes) when moving fixtures to another repository.
 
-Only a complete, permitted model request gets a fingerprint. The initial identity profile uses SHA-256 of the canonical payload wrapper. The manifest records the canonicalisation, normalisation profile and normalisation version. Missing or different matching identifiers and newly withheld inputs make old fingerprints unusable. The recording exposes usable fingerprints by event sequence for later drift checks.
+Only a complete, permitted model request gets a fingerprint. The `model-request-v2` profile hashes input coverage, provider, model and canonical payload using SHA-256. The manifest records the canonicalisation, normalisation profile and normalisation version. The recording exposes compatible fingerprints by event sequence after current privacy checks. The [request matcher](request-matching.md) can recompute older fingerprints when both sides still have complete, comparable evidence.
 
 ## Validation and publication
 
 Each tool call needs a successful model response from its parent before the call begins. For repeated operations under one parent, use distinct stable keys throughout or consecutive positions starting at zero. Each parent and operation has its own sequence. Grouped retries retain the original address and do not advance the position. A successful retry can supply the parent response for a tool call.
 
-The store validates scenario and execution IDs, event ordering, unique identities, parent links and paired attempts. It writes a temporary sibling, closes the event and payload files, hashes their exact bytes, writes the manifest last and reads the staged bundle back. Both the real-directory JVM mutex and exclusive file lock cover the destination check and atomic move. Keep the shared lock file in place. Cooperating writers are required. See [ADR-004](ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock).
+The store validates scenario and execution IDs, event ordering, unique identities, parent links and paired attempts both before and after applying privacy rules. A request and its outcome must agree on the target even if masking would hide the difference. The first resolved target applies throughout a retry group, including across setup failures.
+
+Only approved events reach staging. The store writes a temporary sibling, closes the event and payload files, hashes their exact bytes, writes the manifest last and reads the staged bundle back. Both the real-directory JVM mutex and exclusive file lock cover the destination check and atomic move. Keep the shared lock file in place. Cooperating writers are required. See [ADR-004](ADR/ADR-004-recording-and-baseline-lifecycle.md#publication-lock).
 
 Each load verifies the sealed bundle afresh. A digest detects differences relative to the manifest. It cannot authenticate a bundle whose manifest was also replaced. The current store holds a recording and its event stream in memory, so use it for bounded test fixtures.
 

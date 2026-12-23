@@ -3,6 +3,7 @@ package dev.spancase.core.event;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * One observation at the adapter boundary. IDs and sequence are assigned once by the recorder.
@@ -50,13 +51,37 @@ public record ExecutionEvent(
         }
     }
 
-    public sealed interface Target permits Model, Tool {}
+    public sealed interface Target permits Model, Tool {
+        /** Return the target to retain for the group, or empty if the retry conflicts. */
+        default Optional<Target> retryTarget(Target next) {
+            if (equals(next)) return Optional.of(this);
+            if (this instanceof Model established && next instanceof Model attempt) {
+                if (established.unresolved()) return Optional.of(attempt);
+                if (attempt.unresolved()) return Optional.of(established);
+            }
+            return Optional.empty();
+        }
+    }
 
-    /** Provider and model labels are optional when unavailable at the interception boundary. */
-    public record Model(String provider, String name) implements Target {
+    /** Withheld metadata prevents comparison even when all retained labels happen to match. */
+    public record Model(String provider, String name, String inputProfile, boolean metadataWithheld)
+            implements Target {
+        public Model(String provider, String name) {
+            this(provider, name, null);
+        }
+
+        public Model(String provider, String name, String inputProfile) {
+            this(provider, name, inputProfile, false);
+        }
+
         public Model {
             if (provider != null) EventText.label(provider);
             if (name != null) EventText.label(name);
+            if (inputProfile != null) EventText.label(inputProfile);
+        }
+
+        private boolean unresolved() {
+            return !metadataWithheld && provider == null && name == null && inputProfile == null;
         }
     }
 

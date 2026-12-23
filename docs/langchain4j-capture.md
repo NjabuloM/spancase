@@ -1,6 +1,6 @@
 # Recording a LangChain4j execution
 
-The [LangChain4j 1.25.0 adapter](../spancase-langchain4j/src/main/java/dev/spancase/langchain4j/LangChain4jCapture.java) decorates a synchronous `ChatModel` and each `ToolExecutor` for one sequential execution. It forwards each synchronous overload, including `chat(String)`, `chat(ChatMessage...)` and `chat(List<ChatMessage>)`, to the same method on the delegate. The original requests, options, memory ID and invocation context reach the delegates. The application decides when to publish and whether the overall execution succeeded.
+The [LangChain4j 1.25.0 adapter](../spancase-langchain4j/src/main/java/dev/spancase/langchain4j/LangChain4jCapture.java) decorates a synchronous `ChatModel` and each `ToolExecutor` for one sequential execution. Inherited `chat` overloads use LangChain4j's standard parameter merge and capture the resulting request at `doChat`. Custom overloads receive the original arguments and options directly. Tool calls preserve the memory ID and invocation context. The application decides when to publish and whether the overall execution succeeded.
 
 ## Run the reference agent
 
@@ -42,9 +42,10 @@ Use a fresh recording ID for each candidate. After a delegate throws, the applic
 
 The two-argument constructor records metadata only. Pass a [CapturePolicy](recording-storage.md#configure-capture) as the third argument to allow payloads. Review `policy.enabled()` before running. The reference test shows the exact approved keys for the synthetic fixture.
 
-- Requests include text messages, tool definitions and supported explicit request settings. The numeric `outputLimit` field is LangChain4j's `maxOutputTokens`. Provider and safe requested or default model names are event metadata. Provider-specific settings and arbitrary attributes are excluded. The current request fingerprint can miss changes to defaults applied inside the delegate. [SPAN-10](../BACKLOG.md#span-10--match-requests-and-report-drift) tracks this limitation.
+- Requests include text messages, tool definitions and supported effective settings. The numeric `outputLimit` field is LangChain4j's `maxOutputTokens`. The adapter records the provider and safe model name as metadata. For standard parameters, [drift checks](request-matching.md#fingerprint-inputs) include defaults after request overrides. Opaque `chat` overrides and provider-specific parameter classes leave incomplete evidence, so comparison is unavailable. Arbitrary attributes are excluded.
 - Responses include the assistant message and, when permitted, structured tool requests with their original call IDs. Approve `message`, `messages`, `role`, `content` and the nested keys you need. Retaining tool arguments in a response requires both model response and tool argument capture. The same category checks apply to subsequent prompts.
 - Tool arguments must be JSON objects. Tool results can be text or structured JSON objects and arrays. The adapter parses JSON before filtering, including dynamic keys. Duplicate keys, malformed structured input and unsupported content are withheld. JSON formatting is lost in conversion.
+- The model call starts before request construction and parameter merging. If setup fails before the effective request is available, capture records one `MODEL_REQUEST` with unavailable input and one `MODEL_ERROR`, then propagates the original exception. An explicit retry can reuse that invocation even when the failed attempt had no model metadata.
 - Thrown failures record the exception type under `failureType` when enabled. An executor returning `isError()` produces `TOOL_ERROR` with type `ToolReportedError`. Exception messages, stack traces and raw reported errors are excluded.
 - `capture.events()` returns an immutable, filtered snapshot. Missing evidence limits replay and request comparison. Inspect fixtures before committing, especially free text that may repeat a sensitive value.
 
@@ -60,7 +61,7 @@ Metadata-only capture leaves the result untouched and observes only the executor
 
 ## Identity and scope
 
-Declare the source of each delegate explicitly. Use `LIVE` for actual execution, `STUBBED` for a fake and `RECORDED` for a delegate supplying recorded data. These labels describe provenance. The adapter always invokes the supplied delegate. Matching and replay substitution are separate backlog stories.
+Declare the source of each delegate explicitly. Use `LIVE` for actual execution, `STUBBED` for a fake and `RECORDED` for a delegate supplying recorded data. These labels describe provenance. The adapter always invokes the supplied delegate. Use the [request matcher](request-matching.md) to compare observations with a recording. Replay substitution is planned in SPAN-11.
 
 The operation supplier runs once per intercepted call. Follow [ADR-002](ADR/ADR-002-request-identity-and-replay-matching.md) when selecting a policy.
 
@@ -68,5 +69,7 @@ The operation supplier runs once per intercepted call. Follow [ADR-002](ADR/ADR-
 - `Operation.keyed("lookup", "primary")` assigns a semantic occurrence key. Choose keys from application logic and keep them independent of payloads and provider IDs.
 - `Operation.positional("model-turn")` declares invariant count and order. Positions start at zero per parent and operation.
 - Return `operation.retry()` only for another attempt of a failed call. A positional retry reuses the latest position. Provider-internal retries remain invisible.
+
+The first resolved model target stays fixed for the retry group. A setup failure with no target leaves that choice intact. The adapter checks the original provider, model name and input profile before calling the model, even when privacy rules hide those labels. It keeps the original target in memory for retry validation and releases it on success, publication or invalidation. Use a distinct logical operation for deliberate model failover.
 
 The current successful model response supplies the parent of its tool calls. A new model request closes that response's tool window. Call ID, tool name and the exact argument string must agree with the pending request, including whitespace. An absent call ID can correlate only when unique within the response. This in-memory check runs even when argument capture is disabled. It adds no arguments or hashes to the fixture. Unknown, stale, ambiguous or consumed calls fail before the tool runs. Invalid identity prevents publication. Streaming, asynchronous or parallel execution, multimodal replay and nested agents are outside this adapter's scope.
