@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class LangChain4jReplayTest {
@@ -175,9 +176,7 @@ class LangChain4jReplayTest {
                 });
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void replaysModelSetupFailureAndSuccessfulRetry(boolean merge) {
+    private Operation recordSetupFailureAndRetry(boolean merge) {
         var capture = new LangChain4jCapture("demo", "original", FULL);
         var defaults =
                 merge ? failFirstMerge(new AtomicInteger()) : DefaultChatRequestParameters.EMPTY;
@@ -187,6 +186,29 @@ class LangChain4jReplayTest {
         failSetup(live, merge);
         live.chat(QUESTION);
         capture.save(root, "one", SUCCEEDED, INLINE);
+        return plan;
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = RequestMatcher.DriftPolicy.class,
+            names = {"WARN", "IGNORE"})
+    void successfulSetupCannotConsumeRecordedSetupFailure(RequestMatcher.DriftPolicy drift) {
+        var plan = recordSetupFailureAndRetry(false);
+        var replay = new LangChain4jReplay(store(), "one", "offline", drift, Normalization.NONE);
+        var model = replay.model(() -> plan);
+        var failure = assertThrows(IllegalStateException.class, () -> model.chat(QUESTION));
+        assertEquals("REPLAY_MODEL_SETUP_MISMATCH sequence=1", failure.getMessage());
+        assertTrue(replay.events().isEmpty());
+        assertTrue(replay.warnings().isEmpty());
+        assertEquals(REPLAY_UNCONSUMED_INTERACTION, replay.unconsumed().getFirst().code());
+        assertThrows(IllegalStateException.class, replay::verifyComplete);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void replaysModelSetupFailureAndSuccessfulRetry(boolean merge) {
+        var plan = recordSetupFailureAndRetry(merge);
         var replay = new LangChain4jReplay(store(), "one", "offline");
         var merges = new AtomicInteger();
         var steps = new ArrayDeque<>(List.of(plan, plan.retry()));

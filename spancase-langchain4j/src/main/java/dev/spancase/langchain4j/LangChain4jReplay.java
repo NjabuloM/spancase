@@ -19,6 +19,9 @@ import java.util.function.*;
 
 /** One sequential offline execution. No live model or tool delegate is accepted. */
 public final class LangChain4jReplay {
+    // Setup failures have no effective model target. Redacted targets retain a withheld flag.
+    private static final Model SETUP_TARGET = new Model(null, null);
+
     private final ReplaySession session;
     private final ReplayPayloads answers;
     private final String executionId;
@@ -98,7 +101,13 @@ public final class LangChain4jReplay {
                 } catch (RuntimeException unsupported) {
                     payload = ChatPayloads.WITHHELD;
                 }
-                var result = begin(id, target, MODEL_REQUEST, payload, ignored -> {});
+                var result =
+                        begin(
+                                id,
+                                target,
+                                MODEL_REQUEST,
+                                payload,
+                                outcome -> validateSetup(outcome, null));
                 complete(id, target, result);
                 if (result.kind() == MODEL_ERROR) {
                     replayed = answers.exception(result.sequence());
@@ -158,24 +167,24 @@ public final class LangChain4jReplay {
 
     private void matchSetupFailure(Operation operation, Throwable failure) {
         var id = invocations.startModel(operation, null, null, null);
-        var target = new Model(null, null);
         var result =
                 begin(
                         id,
-                        target,
+                        SETUP_TARGET,
                         MODEL_REQUEST,
                         ChatPayloads.WITHHELD,
-                        outcome -> {
-                            if (outcome.kind() != MODEL_ERROR
-                                    || !target.equals(outcome.target())
-                                    || answers.exception(outcome.sequence()).getClass()
-                                            != failure.getClass()) {
-                                throw new IllegalStateException(
-                                        "REPLAY_MODEL_SETUP_MISMATCH sequence="
-                                                + outcome.sequence());
-                            }
-                        });
-        complete(id, target, result);
+                        outcome -> validateSetup(outcome, failure.getClass()));
+        complete(id, SETUP_TARGET, result);
+    }
+
+    private void validateSetup(ExecutionEvent outcome, Class<? extends Throwable> localFailure) {
+        var recordedFailure =
+                outcome.kind() == MODEL_ERROR && SETUP_TARGET.equals(outcome.target())
+                        ? answers.exception(outcome.sequence()).getClass()
+                        : null;
+        if (recordedFailure != localFailure)
+            throw new IllegalStateException(
+                    "REPLAY_MODEL_SETUP_MISMATCH sequence=" + outcome.sequence());
     }
 
     private record ToolAttempt(Invocation id, Tool target, ExecutionEvent outcome) {}

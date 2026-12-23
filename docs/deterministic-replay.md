@@ -44,6 +44,8 @@ The default model uses `ModelProvider.OTHER` and empty defaults. For another con
 
 Replay tracks model calls from the start of request construction, including parameter merging. If setup fails locally, a matching recorded setup error completes that attempt and the original local exception propagates. The effective request is unavailable for drift comparison. An unexpected setup failure invalidates the run even if the application catches it.
 
+If setup now succeeds where it previously failed, replay raises `REPLAY_MODEL_SETUP_MISMATCH` before consuming the attempt, even under `WARN` or `IGNORE`. This prevents a corrected request from triggering the old retry path. Under `FAIL`, the missing effective request already blocks preflight.
+
 Replay reconstructs `IllegalArgumentException`, `IllegalStateException`, `UnsupportedOperationException`, `RuntimeException` and `NoSuchElementException` without recorded messages. It rejects unknown types during preflight and never loads a class named in a fixture.
 
 For thrown tool failures, allow both `failureType` and `failureStage` in the [capture and read policies](langchain4j-capture.md#lazy-tool-results).
