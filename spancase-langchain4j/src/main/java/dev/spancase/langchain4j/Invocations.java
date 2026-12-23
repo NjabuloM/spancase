@@ -1,7 +1,6 @@
 package dev.spancase.langchain4j;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
-import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.Invocation;
 import java.util.*;
 
@@ -11,8 +10,15 @@ final class Invocations {
 
     private record Address(Scope scope, String key, Integer position) {}
 
-    private record Attempt(
-            Invocation invocation, ExecutionEvent.Target groupTarget, boolean failed) {}
+    // Delegate names can be arbitrary strings. Never use these values as event labels.
+    private record RetryTarget(String provider, String name, String profile) {
+        @Override
+        public String toString() {
+            return "RetryTarget[private]";
+        }
+    }
+
+    private record Attempt(Invocation invocation, RetryTarget groupTarget, boolean failed) {}
 
     private final Map<Scope, Operation.Mode> modes = new HashMap<>();
     private final Map<Scope, Integer> counts = new HashMap<>();
@@ -48,7 +54,19 @@ final class Invocations {
         }
     }
 
-    Invocation start(Operation operation, ExecutionEvent.Target target, ToolExecutionRequest tool) {
+    Invocation startModel(Operation operation, String provider, String name, String profile) {
+        // A setup failure has no provider and cannot establish or replace a target.
+        return start(
+                operation,
+                provider == null ? null : new RetryTarget(provider, name, profile),
+                null);
+    }
+
+    Invocation startTool(Operation operation, ToolExecutionRequest tool) {
+        return start(operation, new RetryTarget(null, tool.name(), null), tool);
+    }
+
+    private Invocation start(Operation operation, RetryTarget target, ToolExecutionRequest tool) {
         if (tool == null) {
             // A new turn closes the previous response's sequential tool window.
             closeResponse();
@@ -71,7 +89,9 @@ final class Invocations {
         var prior = attempts.get(address);
         if (operation.retrying()) {
             if (prior == null || !prior.failed()) throw invalid();
-            target = prior.groupTarget().retryTarget(target).orElseThrow(Invocations::invalid);
+            if (target == null) target = prior.groupTarget();
+            else if (prior.groupTarget() != null && !prior.groupTarget().equals(target))
+                throw invalid();
         } else if (prior != null) throw invalid();
 
         var invocation =

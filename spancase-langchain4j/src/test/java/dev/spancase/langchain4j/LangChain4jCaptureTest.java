@@ -361,6 +361,50 @@ class LangChain4jCaptureTest {
     }
 
     @Test
+    void retryComparesNamesEvenWhenNeitherCanBeAnEventLabel() {
+        var turn = Operation.once("turn");
+        var first =
+                capture.model(
+                        model(
+                                () -> {
+                                    throw new IllegalStateException("delegate failure");
+                                }),
+                        STUBBED,
+                        () -> turn);
+        var retry = capture.model(model(() -> fail("unexpected delegation")), STUBBED, turn::retry);
+        assertThrows(
+                IllegalStateException.class,
+                () -> first.chat(INPUT.toBuilder().modelName("").build()));
+        assertThrows(
+                IllegalStateException.class,
+                () -> retry.chat(INPUT.toBuilder().modelName("model\n").build()));
+        assertEquals(2, capture.events().size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"org/my-model", "", "model\n"})
+    void delegateDecidesWhetherNonLabelModelNamesAreValid(String name) {
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public ChatResponse doChat(ChatRequest request) {
+                        assertEquals(name, request.modelName());
+                        return ChatResponse.builder().aiMessage(AiMessage.from("ok")).build();
+                    }
+                };
+        for (var policy : List.of(CapturePolicy.metadataOnly(), FULL)) {
+            var run = new LangChain4jCapture("demo", "run", policy);
+            var model = run.model(delegate, STUBBED, () -> Operation.once("turn"));
+            assertEquals(
+                    "ok", model.chat(INPUT.toBuilder().modelName(name).build()).aiMessage().text());
+            var recording = run.save(root, policy == FULL ? "full" : "metadata", SUCCEEDED, INLINE);
+            assertEquals(2, recording.events().size());
+            for (var event : recording.events())
+                assertNull(((ExecutionEvent.Model) event.target()).name());
+        }
+    }
+
+    @Test
     void capturesDefaultModelMetadataAndKeepsNonLabelNamesOutOfMetadata() {
         var defaults = ChatRequestParameters.builder().modelName("small").build();
         var delegate =

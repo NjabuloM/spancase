@@ -74,8 +74,7 @@ public final class LangChain4jCapture {
                     String provider, String name, String profile, Supplier<Payload> input) {
                 try {
                     // Resolve retries against the actual model before masking its labels.
-                    var invocation =
-                            invocations.start(selected, new Model(provider, name, profile), null);
+                    var invocation = invocations.startModel(selected, provider, name, profile);
                     var target = policy.modelTarget(provider, name, profile);
                     call = new Call(invocation, origin, target, null, startNanos);
                     record(invocation, origin, target, MODEL_REQUEST, input, timestamp, null);
@@ -356,7 +355,7 @@ public final class LangChain4jCapture {
             BiFunction<Call, T, T> finish) {
         return runBoundary(
                 () -> {
-                    var invocation = invocations.start(operation.get(), target, tool);
+                    var invocation = invocations.startTool(operation.get(), tool);
                     record(invocation, origin, target, TOOL_CALL, input, Instant.now(), null);
                     var call = new Call(invocation, origin, target, tool.id(), System.nanoTime());
                     var result = call.execute(delegate);
