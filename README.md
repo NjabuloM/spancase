@@ -12,6 +12,8 @@ See SpanCase catch a wrong customer ID before the tool returns another customer'
 
 **Linux or macOS**
 
+Make sure `unzip` is available on the first run. The Maven Wrapper uses it to extract the ZIP archive whose checksum is pinned in this repository.
+
 ```bash
 ./mvnw -pl spancase-langchain4j -am "-Dtest=ReferenceAgentTest#demonstratesOfflineReplayAndToolMismatch" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
