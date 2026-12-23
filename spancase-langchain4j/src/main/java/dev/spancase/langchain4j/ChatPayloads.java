@@ -10,12 +10,14 @@ import dev.langchain4j.model.chat.request.DefaultChatRequestParameters;
 import dev.langchain4j.model.chat.request.json.*;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.spancase.core.event.EventJson;
+import dev.spancase.core.event.ExecutionEvent.Kind;
 import dev.spancase.core.event.Payload;
 import dev.spancase.core.event.Payload.*;
 import dev.spancase.core.recording.CapturePolicy;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Project only supported fields. Never serialise framework objects, arbitrary attributes or
@@ -24,10 +26,19 @@ import java.util.function.Function;
 final class ChatPayloads {
     static final Omitted OMITTED = new Omitted("capture-disabled");
     static final Redacted WITHHELD = new Redacted("mandatory-v1");
-    private final CapturePolicy policy;
+    private final Predicate<Kind> include;
 
     ChatPayloads(CapturePolicy policy) {
-        this.policy = policy;
+        this(policy::captures);
+    }
+
+    private ChatPayloads(Predicate<Kind> include) {
+        this.include = include;
+    }
+
+    /** The matcher applies the current read policy. Capture switches only govern new writes. */
+    static ChatPayloads comparison() {
+        return new ChatPayloads(kind -> true);
     }
 
     Payload request(ChatRequest request, boolean effective) {
@@ -139,20 +150,20 @@ final class ChatPayloads {
                 fields.put("content", content(user.contents()));
             }
             case AiMessage ai -> {
-                if (!policy.captures(MODEL_RESPONSE)) return OMITTED;
+                if (!include.test(MODEL_RESPONSE)) return OMITTED;
                 put(fields, "role", "assistant");
                 put(fields, "content", ai.text());
                 if (ai.hasToolExecutionRequests())
                     fields.put(
                             "toolCalls",
-                            policy.captures(TOOL_CALL)
+                            include.test(TOOL_CALL)
                                     ? array(ai.toolExecutionRequests(), ChatPayloads::call)
                                     : OMITTED);
                 if (ai.thinking() != null || !ai.images().isEmpty() || !ai.audios().isEmpty())
                     fields.put("unsupported", WITHHELD);
             }
             case ToolExecutionResultMessage result -> {
-                if (!policy.captures(TOOL_RESULT)) return OMITTED;
+                if (!include.test(TOOL_RESULT)) return OMITTED;
                 if (Boolean.TRUE.equals(result.isError())) return WITHHELD;
                 put(fields, "role", "tool");
                 put(fields, "callId", result.id());
@@ -212,6 +223,25 @@ final class ChatPayloads {
 
     static Payload failure(String type) {
         return new ObjectValue(Map.of("failureType", new Scalar(type)), Set.of());
+    }
+
+    enum ToolFailureStage {
+        EXECUTION,
+        RESULT_READ
+    }
+
+    static Payload toolFailure(String type, ToolFailureStage stage) {
+        return new ObjectValue(
+                Map.of("failureType", new Scalar(type), "failureStage", new Scalar(stage.name())),
+                Set.of());
+    }
+
+    static Payload reportedError() {
+        // AI Services needs the original contents to build the next model message.
+        // Keep the status observable without retaining or inventing private error text.
+        return new ObjectValue(
+                Map.of("failureType", new Scalar("ToolReportedError"), "content", WITHHELD),
+                Set.of());
     }
 
     private static <T> ArrayValue array(List<T> values, Function<T, Payload> project) {

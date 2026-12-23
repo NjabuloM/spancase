@@ -46,7 +46,8 @@ The two-argument constructor records metadata only. Pass a [CapturePolicy](recor
 - Responses include the assistant message and, when permitted, structured tool requests with their original call IDs. Approve `message`, `messages`, `role`, `content` and the nested keys you need. Retaining tool arguments in a response requires both model response and tool argument capture. The same category checks apply to subsequent prompts.
 - Tool arguments must be JSON objects. Tool results can be text or structured JSON objects and arrays. The adapter parses JSON before filtering, including dynamic keys. Duplicate keys, malformed structured input and unsupported content are withheld. JSON formatting is lost in conversion.
 - The model call starts before request construction and parameter merging. If setup fails before the effective request is available, capture records one `MODEL_REQUEST` with unavailable input and one `MODEL_ERROR`, then propagates the original exception. An explicit retry can reuse that invocation even when the failed attempt had no model metadata.
-- Thrown failures record the exception type under `failureType` when enabled. An executor returning `isError()` produces `TOOL_ERROR` with type `ToolReportedError`. Exception messages, stack traces and raw reported errors are excluded.
+- Enable `Category.FAILURE` and allow `failureType` to retain the exception type. For thrown tool failures also allow `failureStage`. The adapter records `EXECUTION` when the executor throws and `RESULT_READ` when a lazy read throws. Observing lazy reads also requires `Category.TOOL_RESULT`.
+- An executor returning `isError() == true` produces `TOOL_ERROR` with type `ToolReportedError` and withheld content. The recording can document a successful recovery, but [replay](deterministic-replay.md#failure-handling) cannot reconstruct the required message. Exception messages, stack traces and raw reported errors stay private.
 - `capture.events()` returns an immutable, filtered snapshot. Missing evidence limits replay and request comparison. Inspect fixtures before committing, especially free text that may repeat a sensitive value.
 
 ## Lazy tool results
@@ -61,7 +62,7 @@ Metadata-only capture leaves the result untouched and observes only the executor
 
 ## Identity and scope
 
-Declare the source of each delegate explicitly. Use `LIVE` for actual execution, `STUBBED` for a fake and `RECORDED` for a delegate supplying recorded data. These labels describe provenance. The adapter always invokes the supplied delegate. Use the [request matcher](request-matching.md) to compare observations with a recording. Replay substitution is planned in SPAN-11.
+Declare the source of each delegate explicitly. Use `LIVE` for actual execution, `STUBBED` for a fake and `RECORDED` for a delegate supplying recorded data. These labels describe provenance. Capture always invokes the supplied delegate. Use the [request matcher](request-matching.md) to compare observations with a recording or [offline replay](deterministic-replay.md) to supply recorded outcomes.
 
 The operation supplier runs once per intercepted call. Follow [ADR-002](ADR/ADR-002-request-identity-and-replay-matching.md) when selecting a policy.
 

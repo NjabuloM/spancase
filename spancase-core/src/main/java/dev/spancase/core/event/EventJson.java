@@ -108,7 +108,31 @@ public final class EventJson {
         return encode(node);
     }
 
-    private static String encode(ObjectNode node) {
+    /** Reconstruct ordinary JSON for a framework boundary, without evidence wrappers. */
+    public static String writeValue(Payload payload) {
+        return encode(value(payload, 1));
+    }
+
+    private static JsonNode value(Payload payload, int depth) {
+        if (depth > MAX_DEPTH) throw tooLarge();
+        return switch (payload) {
+            case Payload.Scalar scalar -> JSON.valueToTree(scalar.value());
+            case Payload.ArrayValue array -> {
+                var items = JSON.createArrayNode();
+                for (var item : array.items()) items.add(value(item, depth + 1));
+                yield items;
+            }
+            case Payload.ObjectValue object -> {
+                if (!object.withheld().isEmpty()) throw invalid();
+                var fields = JSON.createObjectNode();
+                object.fields().forEach((name, child) -> fields.set(name, value(child, depth + 1)));
+                yield fields;
+            }
+            default -> throw invalid();
+        };
+    }
+
+    private static String encode(JsonNode node) {
         // Check the tree directly, including metadata, without parsing the encoded JSON again.
         try (JsonParser tokens = node.traverse()) {
             while (tokens.nextToken() != null) {

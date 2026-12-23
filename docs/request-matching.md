@@ -1,6 +1,6 @@
 # Match requests and report drift
 
-Use one `RequestMatcher` per sequential execution. It identifies a recorded request, checks the incoming evidence and returns the recorded request sequence. A changed prompt can produce a warning while still selecting the same logical turn. Replay of responses and tool results is planned in [SPAN-11](../BACKLOG.md#span-11--implement-safe-deterministic-replay).
+Use one `RequestMatcher` per sequential execution. It identifies a recorded request, checks the incoming evidence and returns the recorded request sequence. A changed prompt can produce a warning while still selecting the same logical turn. Use [offline replay](deterministic-replay.md) to supply recorded responses and tool results.
 
 ## Compare a run
 

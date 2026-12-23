@@ -4,7 +4,7 @@
 
 SpanCase is a Java-first agent testing framework for deterministic replay, executable behavioural contracts and regression analysis. OpenTelemetry interoperability is optional.
 
-Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md), [recording storage and validation](docs/recording-storage.md) and [request matching with drift reports](docs/request-matching.md). The [LangChain4j adapter](docs/langchain4j-capture.md) records sequential, non-streaming model and tool interactions. Replay and contracts are still planned. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
+Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md), [recording storage and validation](docs/recording-storage.md) and [request matching with drift reports](docs/request-matching.md). The LangChain4j adapter supports [capture](docs/langchain4j-capture.md) and [offline replay](docs/deterministic-replay.md) of sequential, non-streaming model and tool interactions. Contracts are still planned. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
 
 ## Build
 
@@ -17,7 +17,7 @@ Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the reposit
 
 [GitHub Actions](.github/workflows/build.yml) runs `verify` with Java 21 on Linux and Windows for pull requests and pushes to `main`. This includes the Maven Enforcer rules, compilation, tests, packaging and Spotless formatting checks. Java sources use UTF-8, LF and Google Java Format's AOSP style.
 
-The build also runs a [customer lookup agent](docs/langchain4j-capture.md#run-the-reference-agent) with a scripted model and an in-process tool. Inspect its [six recorded events](spancase-langchain4j/src/test/resources/fixtures/lookup/recordings/example/events.jsonl) to see how a tool call connects two model turns.
+The build records a [customer lookup agent](docs/langchain4j-capture.md#run-the-reference-agent) with a scripted model and an in-process tool. A separate test replays its [six recorded events](spancase-langchain4j/src/test/resources/fixtures/lookup/recordings/example/events.jsonl) without either delegate and verifies the answer and both model turns.
 
 ## Modules
 
@@ -26,7 +26,7 @@ The [parent POM](pom.xml) manages versions for the `dev.spancase` modules. Each 
 | Module | Responsibility |
 |---|---|
 | [spancase-core](spancase-core/pom.xml) | Framework-neutral event, recording, replay and contract APIs |
-| [spancase-langchain4j](spancase-langchain4j/pom.xml) | LangChain4j model and tool interception |
+| [spancase-langchain4j](spancase-langchain4j/pom.xml) | LangChain4j model and tool capture and replay |
 | [spancase-junit-jupiter](spancase-junit-jupiter/pom.xml) | JUnit 5 scenario lifecycle and reporting |
 
 Keep framework types out of core. Maven Enforcer checks direct and transitive dependencies for integration modules, LangChain4j, Spring, OpenTelemetry and JUnit. Core allows JUnit 5 only in test scope and bans the legacy `junit:junit` dependency in all scopes.

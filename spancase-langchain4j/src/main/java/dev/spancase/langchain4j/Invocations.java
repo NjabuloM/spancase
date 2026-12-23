@@ -55,6 +55,7 @@ final class Invocations {
     }
 
     Invocation startModel(Operation operation, String provider, String name, String profile) {
+        closeResponse();
         // A setup failure has no provider and cannot establish or replace a target.
         return start(
                 operation,
@@ -63,19 +64,24 @@ final class Invocations {
     }
 
     Invocation startTool(Operation operation, ToolExecutionRequest tool) {
+        if (parent == null || ambiguous.contains(tool.id()) || !tool.equals(tools.get(tool.id()))) {
+            throw unresolved();
+        }
         return start(operation, new RetryTarget(null, tool.name(), null), tool);
     }
 
-    private Invocation start(Operation operation, RetryTarget target, ToolExecutionRequest tool) {
-        if (tool == null) {
-            // A new turn closes the previous response's sequential tool window.
-            closeResponse();
-        } else if (parent == null
-                || ambiguous.contains(tool.id())
-                || !tool.equals(tools.get(tool.id()))) {
-            throw unresolved();
-        }
+    Invocation replayTool(Operation operation, ToolExecutionRequest tool) {
+        if (parent == null) throw new IllegalStateException("REPLAY_TOOL_ID_UNRESOLVED");
+        // The replay matcher checks the address, name and canonical arguments. Runtime IDs
+        // and the original JSON spelling do not select an outcome.
+        var invocation = start(operation, new RetryTarget(null, tool.name(), null), null);
+        String owner = owners.putIfAbsent(tool.id(), invocation.id());
+        if (owner != null && !owner.equals(invocation.id()))
+            throw new IllegalStateException("REPLAY_TOOL_ID_UNRESOLVED");
+        return invocation;
+    }
 
+    private Invocation start(Operation operation, RetryTarget target, ToolExecutionRequest tool) {
         var scope = new Scope(parent, operation.name());
         var mode = modes.putIfAbsent(scope, operation.mode());
         if (mode != null && mode != operation.mode()) throw invalid();

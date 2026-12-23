@@ -85,6 +85,14 @@ The reader checks numeric token length before normalisation. The writer checks t
 
 Both reject unsupported sizes and scales with `RECORDING_INVALID: event exceeds JSON codec limits` and suppress the offending key or value. The writer bounds recursion while building the tree so deeply nested payloads fail before serialisation.
 
+### LangChain4j tool failure timing
+
+AI Services can recover from an executor exception by consulting the model again. An exception raised when reading a lazy result can instead end the run. The exception type and event order alone cannot distinguish these paths.
+
+For a thrown `TOOL_ERROR`, the adapter records `failureType` and `failureStage` when permitted. The stage is `EXECUTION` if the executor threw or `RESULT_READ` if reading its result threw. A returned error flag produces `ToolReportedError` with withheld content. That content would be needed to construct the next tool message.
+
+These fields belong to the adapter's structured payload. The event schema and request fingerprints stay unchanged. Older recordings remain readable. LangChain4j replay rejects reported errors and thrown tool failures with missing or unknown timing before substituting any response. Inferring timing from adjacent events could silently change the application's retry behaviour.
+
 ## Alternatives considered
 
 - **Framework-specific events.** Storing provider request objects would tie readers to an adapter and its library versions. The core model lets adapters share recordings.

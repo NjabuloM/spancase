@@ -157,17 +157,19 @@ As a developer, I want logical matching and explicit drift reports so that chang
 
 ### SPAN-11 — Implement safe deterministic replay
 
+**Status: Complete.** See the [offline replay guide and reference test](docs/deterministic-replay.md).
+
 As a developer, I want to replay a fixture without external access so that application logic can be tested offline.
 
 **Depends on:** SPAN-10
 
 **Acceptance criteria**
 
-- Supply recorded model responses and tool results for supported sequential, non-streaming flows.
-- Fail clearly on missing, ambiguous, incompatible or mismatched interactions.
-- Check required tool arguments, responses, results and all grouped retry outcomes before replay. Fail on withheld required data before consuming an outcome or invoking a live delegate, even when a later retry succeeded.
-- Never fall back to a live model or real tool in replay.
-- Demonstrate replay without provider credentials or external tool access.
+- [x] Supply recorded model responses and tool results for supported sequential, non-streaming flows.
+- [x] Fail clearly on missing, ambiguous, incompatible or mismatched interactions.
+- [x] Check required tool arguments, responses, results and all grouped retry outcomes before replay. Fail on withheld required data before consuming an outcome or invoking a live delegate, even when a later retry succeeded.
+- [x] Never fall back to a live model or real tool in replay.
+- [x] Demonstrate replay without provider credentials or external tool access.
 
 ## Epic 4: Contracts and JUnit workflow
 
