@@ -121,6 +121,31 @@ class ReferenceAgentTest {
         return capture;
     }
 
+    @Test
+    void replaysCommittedLookupWithoutAProviderOrToolImplementation() {
+        var store = new RecordingStore(Path.of("src/test/resources/fixtures"), "lookup", FULL);
+        var replay =
+                new LangChain4jReplay(
+                        store,
+                        "example",
+                        "offline",
+                        RequestMatcher.DriftPolicy.FAIL,
+                        Normalization.NONE);
+        var model = replay.model(() -> Operation.positional("model-turn"));
+        var tool = replay.tool(() -> Operation.once("lookup"));
+        assertEquals("Customer 42", assistant(model, tool).answer("Find a customer"));
+        replay.verifyComplete();
+        assertTrue(replay.warnings().isEmpty());
+        var expected = store.load("example").events();
+        var actual = replay.events();
+        assertEquals(expected.size(), actual.size());
+        for (int i = 0; i < expected.size(); i++) {
+            assertEquals(ExecutionEvent.Provenance.RECORDED, actual.get(i).provenance());
+            assertEquals(expected.get(i).kind(), actual.get(i).kind());
+            assertEquals(expected.get(i).payload(), actual.get(i).payload());
+        }
+    }
+
     private enum LazyResult {
         SUCCESS,
         PERMANENT_FAILURE,

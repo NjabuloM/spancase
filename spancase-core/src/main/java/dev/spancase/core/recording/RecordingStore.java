@@ -118,6 +118,16 @@ public final class RecordingStore {
         return new RequestMatcher(load(recordingId), policy, drift, normalization);
     }
 
+    /** Validate one immutable snapshot before any recorded outcome can be consumed. */
+    public ReplaySession replay(String recordingId) {
+        return replay(recordingId, RequestMatcher.DriftPolicy.WARN, Normalization.NONE);
+    }
+
+    public ReplaySession replay(
+            String recordingId, RequestMatcher.DriftPolicy drift, Normalization normalization) {
+        return new ReplaySession(load(recordingId), policy, drift, normalization);
+    }
+
     /**
      * Structural promotion gate. Contract re-evaluation and pointer installation belong to update.
      */

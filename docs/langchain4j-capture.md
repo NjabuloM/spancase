@@ -61,7 +61,7 @@ Metadata-only capture leaves the result untouched and observes only the executor
 
 ## Identity and scope
 
-Declare the source of each delegate explicitly. Use `LIVE` for actual execution, `STUBBED` for a fake and `RECORDED` for a delegate supplying recorded data. These labels describe provenance. The adapter always invokes the supplied delegate. Use the [request matcher](request-matching.md) to compare observations with a recording. Replay substitution is planned in SPAN-11.
+Declare the source of each delegate explicitly. Use `LIVE` for actual execution, `STUBBED` for a fake and `RECORDED` for a delegate supplying recorded data. These labels describe provenance. Capture always invokes the supplied delegate. Use the [request matcher](request-matching.md) to compare observations with a recording or [offline replay](deterministic-replay.md) to supply recorded outcomes.
 
 The operation supplier runs once per intercepted call. Follow [ADR-002](ADR/ADR-002-request-identity-and-replay-matching.md) when selecting a policy.
 

@@ -60,7 +60,7 @@ public final class RequestMatcher {
     public static final class Failure extends IllegalStateException {
         private final Diagnostic diagnostic;
 
-        private Failure(Diagnostic diagnostic) {
+        Failure(Diagnostic diagnostic) {
             super(diagnostic.toString());
             this.diagnostic = diagnostic;
         }
