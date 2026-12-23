@@ -6,6 +6,38 @@ SpanCase is a Java-first agent testing framework for deterministic replay, execu
 
 Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md), [recording storage and validation](docs/recording-storage.md) and [request matching with drift reports](docs/request-matching.md). The LangChain4j adapter supports [capture](docs/langchain4j-capture.md) and [offline replay](docs/deterministic-replay.md) of sequential, non-streaming model and tool interactions. Contracts are still planned. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
 
+## Quick start
+
+See SpanCase catch a wrong customer ID before the tool returns another customer's data. With Git and JDK 21 installed, run one command from the repository root. The demo needs no credentials, environment variables, external services or source edits.
+
+**Linux or macOS**
+
+Make sure `unzip` is available on the first run. The Maven Wrapper uses it to extract the ZIP archive whose checksum is pinned in this repository.
+
+```bash
+./mvnw -pl spancase-langchain4j -am "-Dtest=ReferenceAgentTest#demonstratesOfflineReplayAndToolMismatch" "-Dsurefire.failIfNoSpecifiedTests=false" test
+```
+
+**Windows PowerShell**
+
+```powershell
+.\mvnw.cmd -pl spancase-langchain4j -am "-Dtest=ReferenceAgentTest#demonstratesOfflineReplayAndToolMismatch" "-Dsurefire.failIfNoSpecifiedTests=false" test
+```
+
+The first run downloads Maven and any missing dependencies. Once cached, add `-o` before `-pl` to run Maven offline. Look for all three lines in the build output.
+
+```text
+RECORD      PASS  Two model turns and one customer lookup recorded
+REPLAY      PASS  All six events verified offline
+REGRESSION  PASS  Wrong customer ID rejected (REPLAY_TOOL_MISMATCH)
+```
+
+The [runnable test](spancase-langchain4j/src/test/java/dev/spancase/langchain4j/ReferenceAgentTest.java) uses a scripted LangChain4j model and an in-process tool. It saves the recording in a temporary directory and replays it twice. The first replay returns `Customer 42`. In the second, the model still requests customer `42`, but the Java code forwards `43` to `lookup_customer`.
+
+**The build passes because SpanCase rejects the wrong ID** before returning any recorded customer data. The test fails if the lookup succeeds or SpanCase reports a different error.
+
+Replay runs the Java orchestration and request matching again. Model decisions and tool results come from the recording, so replay cannot predict how a live model would answer a changed prompt. The adapter supports sequential, non-streaming calls. Inspect the [six-event example](spancase-langchain4j/src/test/resources/fixtures/lookup/recordings/example/events.jsonl) or read the [offline replay guide](docs/deterministic-replay.md).
+
 ## Build
 
 Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the repository root. The first run downloads Maven 3.9.11 and build dependencies. The build targets Java 21 and needs no model credentials. Storage tests use temporary Git checkouts and child JVMs.
@@ -17,7 +49,7 @@ Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the reposit
 
 [GitHub Actions](.github/workflows/build.yml) runs `verify` with Java 21 on Linux and Windows for pull requests and pushes to `main`. This includes the Maven Enforcer rules, compilation, tests, packaging and Spotless formatting checks. Java sources use UTF-8, LF and Google Java Format's AOSP style.
 
-The build records a [customer lookup agent](docs/langchain4j-capture.md#run-the-reference-agent) with a scripted model and an in-process tool. A separate test replays its [six recorded events](spancase-langchain4j/src/test/resources/fixtures/lookup/recordings/example/events.jsonl) without either delegate and verifies the answer and both model turns.
+The full build also [captures the reference agent](docs/langchain4j-capture.md#run-the-reference-agent) and independently replays the committed example.
 
 ## Modules
 
