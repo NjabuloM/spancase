@@ -3,6 +3,7 @@ package dev.spancase.core.recording;
 import static dev.spancase.core.recording.RecordingException.Code.*;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
+import dev.spancase.core.contract.Contracts;
 import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.ExecutionEvent.Outcome;
 import dev.spancase.core.recording.RecordingException.Context;
@@ -98,14 +99,78 @@ public final class RecordingStore {
      * candidates.
      */
     public Recording load(String recordingId) {
+        return snapshot(recordingId).recording();
+    }
+
+    private Bundle.Snapshot snapshot(String recordingId) {
         Context context = context(recordingId);
         try {
-            return new Bundle(context, policy).read(directory(false, context).resolve(recordingId));
+            return new Bundle(context, policy)
+                    .snapshot(directory(false, context).resolve(recordingId));
         } catch (NoSuchFileException missing) {
             throw context.error(RECORDING_INCOMPLETE);
         } catch (IOException | SecurityException failure) {
             throw context.error(RECORDING_IO_ERROR);
         }
+    }
+
+    public String scenarioId() {
+        return scenarioId;
+    }
+
+    public CapturePolicy policy() {
+        return policy;
+    }
+
+    /**
+     * The caller explicitly approves this candidate. An empty set requires the same explicit
+     * action.
+     */
+    public Baseline update(String recordingId, Contracts contracts) {
+        return update(recordingId, contracts, Baseline::atomicMove);
+    }
+
+    Baseline update(String recordingId, Contracts contracts, Baseline.Move move) {
+        var context = context(recordingId);
+        contracts.validateLabels(policy);
+        var baseline = Baseline.approve(snapshot(recordingId), contracts, context);
+        try {
+            baseline.publish(directory(false, context), context, move);
+            return baseline;
+        } catch (IOException | SecurityException failed) {
+            throw context.error(RECORDING_IO_ERROR);
+        }
+    }
+
+    private record Selection(Baseline pointer, Recording recording) {}
+
+    private Selection selectBaseline() {
+        var context = new Context(scenarioId, "unknown", 0);
+        try {
+            Path recordings = directory(false, context);
+            var pointer = Baseline.read(recordings.getParent(), context, policy);
+            checkId(pointer.recordingId(), context);
+            if (Files.notExists(recordings.resolve(pointer.recordingId()), NOFOLLOW_LINKS))
+                throw context.error(BASELINE_MISSING);
+            var candidate = snapshot(pointer.recordingId());
+            if (!pointer.schemaVersion().equals(candidate.schemaVersion()))
+                throw context.error(BASELINE_INVALID);
+            return new Selection(pointer, candidate.recording());
+        } catch (NoSuchFileException missing) {
+            throw context.error(BASELINE_MISSING);
+        } catch (IOException | SecurityException failed) {
+            throw context.error(RECORDING_IO_ERROR);
+        }
+    }
+
+    /** Validate the pointer and its target together on each read. */
+    public Baseline baseline() {
+        return selectBaseline().pointer();
+    }
+
+    public ReplaySession replayBaseline(
+            RequestMatcher.DriftPolicy drift, Normalization normalization) {
+        return new ReplaySession(selectBaseline().recording(), policy, drift, normalization);
     }
 
     /** Open a fresh matcher for one incoming execution. Model drift warns by default. */
@@ -135,6 +200,10 @@ public final class RecordingStore {
         Recording candidate = load(recordingId);
         candidate.requirePayloads(requiredPayloads);
         return candidate;
+    }
+
+    public void validateRecordingId(String recordingId) {
+        context(recordingId);
     }
 
     private Context context(String recordingId) {

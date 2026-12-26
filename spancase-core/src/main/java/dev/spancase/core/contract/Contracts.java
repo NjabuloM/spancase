@@ -6,11 +6,15 @@ import static dev.spancase.core.contract.ContractResult.Finding.at;
 import static dev.spancase.core.contract.ContractResult.Finding.unavailable;
 import static dev.spancase.core.event.ExecutionEvent.Kind.*;
 
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import dev.spancase.core.contract.ContractResult.Code;
 import dev.spancase.core.contract.ContractResult.Finding;
 import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.ExecutionEvent.Tool;
 import dev.spancase.core.recording.CapturePolicy;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.*;
 import java.util.function.*;
@@ -55,19 +59,48 @@ public final class Contracts {
             throw new IllegalArgumentException("Invalid contract label");
     }
 
+    /** Check IDs before using them in scenario reports or baseline metadata. */
+    public void validateLabels(CapturePolicy policy) {
+        for (var rule : rules)
+            if (policy.optionalLabel(rule.id) == null)
+                throw new IllegalArgumentException("Restricted contract ID");
+    }
+
+    /** ADR-004. The digest identifies the declarations, never observed execution data. */
+    public String fingerprint() {
+        var declarations = new TreeMap<String, List<?>>();
+        for (var rule : rules) declarations.put(rule.id, rule.declaration);
+        try {
+            var bytes =
+                    new JsonMapper()
+                            .writeValueAsBytes(List.of("spancase-contracts-v1", declarations));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (IOException | NoSuchAlgorithmException failure) {
+            throw new IllegalStateException("Cannot fingerprint contract declarations");
+        }
+    }
+
     public static final class Rule {
         private final String id;
+        private final List<?> declaration;
         private final Function<List<ExecutionEvent>, List<Finding>> check;
 
-        private Rule(String id, Function<List<ExecutionEvent>, List<Finding>> check) {
+        private Rule(
+                String id,
+                List<?> declaration,
+                Function<List<ExecutionEvent>, List<Finding>> check) {
             checkLabel(id);
             this.id = id;
+            this.declaration = declaration;
             this.check = check;
         }
 
         /** Explicit opt-out. Missing evidence never selects this path. */
         public Rule skipped() {
-            return new Rule(id, events -> List.of(at(INTENTIONALLY_SKIPPED, null)));
+            return new Rule(
+                    id,
+                    List.of("skip", declaration),
+                    events -> List.of(at(INTENTIONALLY_SKIPPED, null)));
         }
     }
 
@@ -75,7 +108,10 @@ public final class Contracts {
     public static final class Calls {
         private final Predicate<ExecutionEvent> matches;
 
-        private Calls(Predicate<ExecutionEvent> filter) {
+        private final List<String> declaration;
+
+        private Calls(List<String> declaration, Predicate<ExecutionEvent> filter) {
+            this.declaration = declaration;
             matches =
                     event ->
                             event.outcome() == ExecutionEvent.Outcome.STARTED && filter.test(event);
@@ -84,26 +120,28 @@ public final class Contracts {
 
     public static Calls tool(String name) {
         checkLabel(name);
-        return new Calls(e -> e.target() instanceof Tool t && name.equals(t.name()));
+        return new Calls(
+                List.of("tool", name), e -> e.target() instanceof Tool t && name.equals(t.name()));
     }
 
     public static Calls operation(String name) {
         checkLabel(name);
-        return new Calls(e -> name.equals(e.invocation().operation()));
+        return new Calls(List.of("operation", name), e -> name.equals(e.invocation().operation()));
     }
 
     public static Calls modelCalls() {
-        return new Calls(e -> e.kind() == MODEL_REQUEST);
+        return new Calls(List.of("models"), e -> e.kind() == MODEL_REQUEST);
     }
 
     public static Calls toolCalls() {
-        return new Calls(e -> e.kind() == TOOL_CALL);
+        return new Calls(List.of("tools"), e -> e.kind() == TOOL_CALL);
     }
 
     public static Rule require(String id, Calls calls) {
         Objects.requireNonNull(calls);
         return new Rule(
                 id,
+                List.of("require", calls.declaration),
                 events ->
                         events.stream().anyMatch(calls.matches)
                                 ? List.of()
@@ -111,7 +149,7 @@ public final class Contracts {
     }
 
     public static Rule prohibit(String id, Calls calls) {
-        return reject(id, calls.matches, PROHIBITED_CALL);
+        return reject(id, calls.matches, PROHIBITED_CALL, calls.declaration);
     }
 
     public static Rule atMost(String id, Calls calls, int limit) {
@@ -124,6 +162,7 @@ public final class Contracts {
         if (min < 0 || max < min) throw new IllegalArgumentException("Invalid call count bounds");
         return new Rule(
                 id,
+                List.of("count", calls.declaration, min, max),
                 events -> {
                     var findings = new ArrayList<Finding>();
                     int seen = 0;
@@ -141,6 +180,7 @@ public final class Contracts {
         Objects.requireNonNull(dependent);
         return new Rule(
                 id,
+                List.of("before", prerequisite.declaration, dependent.declaration),
                 events -> {
                     var findings = new ArrayList<Finding>();
                     for (var event : events) {
@@ -158,7 +198,8 @@ public final class Contracts {
         return reject(
                 id,
                 e -> e.kind() == TOOL_CALL && !allowed.contains(((Tool) e.target()).name()),
-                TOOL_NOT_ALLOWED);
+                TOOL_NOT_ALLOWED,
+                new TreeSet<>(allowed));
     }
 
     public static Rule noToolErrors(String id) {
@@ -169,9 +210,12 @@ public final class Contracts {
         return reject(id, e -> e.kind() == MODEL_ERROR, UNEXPECTED_MODEL_ERROR);
     }
 
-    private static Rule reject(String id, Predicate<ExecutionEvent> condition, Code code) {
+    private static Rule reject(
+            String id, Predicate<ExecutionEvent> condition, Code code, Object... parameters) {
         return new Rule(
-                id, events -> events.stream().filter(condition).map(e -> at(code, e)).toList());
+                id,
+                List.of(code, List.of(parameters)),
+                events -> events.stream().filter(condition).map(e -> at(code, e)).toList());
     }
 
     /** Elapsed time between the first and last observations, including gaps between calls. */
@@ -179,6 +223,7 @@ public final class Contracts {
         if (limit.isNegative()) throw new IllegalArgumentException("Negative duration limit");
         return new Rule(
                 id,
+                List.of("maxDuration", limit.toString()),
                 events -> {
                     if (events.isEmpty()) return List.of(unavailable(NO_OBSERVATIONS, null));
                     var start = events.getFirst().timestamp();
@@ -205,7 +250,7 @@ public final class Contracts {
 
     /** Validate a required JSON Pointer on each call of the named tool. */
     public static Rule arguments(String id, String tool, String pointer, String schema) {
-        return schemaRule(id, tool(tool).matches, pointer, schema, ARGUMENT_SCHEMA_VIOLATION);
+        return schemaRule(id, tool, tool(tool).matches, pointer, schema, ARGUMENT_SCHEMA_VIOLATION);
     }
 
     public static Rule output(String id, String schema) {
@@ -215,11 +260,12 @@ public final class Contracts {
     /** Only an explicit FINAL_OUTPUT represents application output. */
     public static Rule output(String id, String pointer, String schema) {
         return schemaRule(
-                id, e -> e.kind() == FINAL_OUTPUT, pointer, schema, OUTPUT_SCHEMA_VIOLATION);
+                id, "", e -> e.kind() == FINAL_OUTPUT, pointer, schema, OUTPUT_SCHEMA_VIOLATION);
     }
 
     private static Rule schemaRule(
             String id,
+            String tool,
             Predicate<ExecutionEvent> applies,
             String pointer,
             String schema,
@@ -227,6 +273,7 @@ public final class Contracts {
         var validator = new ContractSchema(pointer, schema);
         return new Rule(
                 id,
+                List.of(violation, tool, pointer, validator.definition()),
                 events -> {
                     var findings = new ArrayList<Finding>();
                     boolean found = false;

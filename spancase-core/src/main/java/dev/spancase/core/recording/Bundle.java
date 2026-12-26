@@ -98,7 +98,13 @@ final class Bundle {
         Files.write(stage.resolve(SEAL), seal.encode(), CREATE_NEW);
     }
 
+    record Snapshot(Recording recording, String schemaVersion) {}
+
     Recording read(Path directory) {
+        return snapshot(directory).recording();
+    }
+
+    Snapshot snapshot(Path directory) {
         try {
             if (Files.notExists(directory, NOFOLLOW_LINKS))
                 throw context.error(RECORDING_INCOMPLETE);
@@ -201,8 +207,15 @@ final class Bundle {
                     throw location.codec(error);
                 }
             }
-            return new Recording(
-                    m.scenarioId(), m.recordingId(), m.executionId(), m.outcome(), events, usable);
+            return new Snapshot(
+                    new Recording(
+                            m.scenarioId(),
+                            m.recordingId(),
+                            m.executionId(),
+                            m.outcome(),
+                            events,
+                            usable),
+                    m.schemaVersion());
         } catch (RecordingException failure) {
             throw failure;
         } catch (IOException | RuntimeException failure) {

@@ -18,7 +18,7 @@ import java.util.*;
 import java.util.function.*;
 
 /** One sequential offline execution. No live model or tool delegate is accepted. */
-public final class LangChain4jReplay {
+public final class LangChain4jReplay implements ScenarioRun {
     // Setup failures have no effective model target. Redacted targets retain a withheld flag.
     private static final Model SETUP_TARGET = new Model(null, null);
 
@@ -50,9 +50,19 @@ public final class LangChain4jReplay {
             String executionId,
             RequestMatcher.DriftPolicy drift,
             Normalization normalization) {
+        this(store.replay(recordingId, drift, normalization), executionId);
+    }
+
+    public LangChain4jReplay(ReplaySession session, String executionId) {
         this.executionId = Objects.requireNonNull(executionId);
-        session = store.replay(recordingId, drift, normalization);
+        this.session = Objects.requireNonNull(session);
         answers = new ReplayPayloads(session.recording());
+    }
+
+    @Override
+    public List<ExecutionEvent> finish() {
+        verifyComplete();
+        return events();
     }
 
     public ChatModel model(Supplier<Operation> operation) {

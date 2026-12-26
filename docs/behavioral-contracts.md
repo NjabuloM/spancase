@@ -73,4 +73,4 @@ By default the rule needs the complete payload. Pass a JSON Pointer before the s
 | `NOT_EVALUATED` | The rule lacks required evidence. Inspect `CONTRACT_EVIDENCE_UNAVAILABLE` and its gap reason. |
 | `SKIPPED` | The caller explicitly used `rule.skipped()`. |
 
-Core returns results to the caller. A test that requires every rule to pass should check for `PASSED` on each result, including rules that could not be evaluated. See [ADR-007](ADR/ADR-007-privacy-and-redaction.md#junit-and-promotion-outcomes) for the JUnit and promotion policies.
+Core returns results to the caller. The [JUnit extension](junit-scenarios.md) fails tests on violations and missing evidence. Set `onSkip(SpanCaseExtension.SkipPolicy.FAIL)` to require every rule to pass. See [ADR-007](ADR/ADR-007-privacy-and-redaction.md#junit-and-promotion-outcomes) for the JUnit and promotion policies.

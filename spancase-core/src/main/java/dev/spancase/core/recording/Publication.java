@@ -25,6 +25,35 @@ final class Publication {
     private Publication() {}
 
     static void publish(Path directory, Path staged, Context context) {
+        locked(
+                directory,
+                context,
+                () -> {
+                    Path destination = directory.resolve(context.recording());
+                    try {
+                        Files.readAttributes(
+                                destination, BasicFileAttributes.class, NOFOLLOW_LINKS);
+                        throw context.error(RECORDING_ID_COLLISION);
+                    } catch (NoSuchFileException absent) {
+                        // Only a definite absence permits publication, including on providers that
+                        // replace.
+                    } catch (IOException | SecurityException error) {
+                        throw context.error(RECORDING_IO_ERROR);
+                    }
+                    try {
+                        Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE);
+                    } catch (AtomicMoveNotSupportedException
+                            | UnsupportedOperationException error) {
+                        throw context.error(RECORDING_ATOMIC_MOVE_UNSUPPORTED);
+                    } catch (FileAlreadyExistsException error) {
+                        throw context.error(RECORDING_ID_COLLISION);
+                    } catch (IOException | SecurityException error) {
+                        throw context.error(RECORDING_IO_ERROR);
+                    }
+                });
+    }
+
+    static void locked(Path directory, Context context, Runnable publish) {
         Gate gate =
                 MUTEXES.compute(
                         directory,
@@ -43,24 +72,7 @@ final class Publication {
                 FileLock lock = channel.lock()) {
             if (!lock.isValid() || lock.isShared())
                 throw context.error(PUBLICATION_LOCK_UNAVAILABLE);
-            Path destination = directory.resolve(context.recording());
-            try {
-                Files.readAttributes(destination, BasicFileAttributes.class, NOFOLLOW_LINKS);
-                throw context.error(RECORDING_ID_COLLISION);
-            } catch (NoSuchFileException absent) {
-                // Only a definite absence permits publication, including on providers that replace.
-            } catch (IOException | SecurityException error) {
-                throw context.error(RECORDING_IO_ERROR);
-            }
-            try {
-                Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException | UnsupportedOperationException error) {
-                throw context.error(RECORDING_ATOMIC_MOVE_UNSUPPORTED);
-            } catch (FileAlreadyExistsException error) {
-                throw context.error(RECORDING_ID_COLLISION);
-            } catch (IOException | SecurityException error) {
-                throw context.error(RECORDING_IO_ERROR);
-            }
+            publish.run();
         } catch (RecordingException error) {
             throw error;
         } catch (IOException | RuntimeException error) {
