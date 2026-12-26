@@ -120,11 +120,12 @@ public final class InteractionPlan {
         return new Execution(store, executionId, drift, normalization);
     }
 
-    /** One validated set of adapter bindings. A baseline is resolved once, before any calls. */
+    /** A single use of the plan. A baseline is resolved once, before any calls. */
     public final class Execution {
         private final RecordingStore store;
         private final String executionId;
         private final ReplaySession session;
+        private boolean bound;
 
         private Execution(
                 RecordingStore store,
@@ -146,6 +147,12 @@ public final class InteractionPlan {
                                     normalization,
                                     InteractionPlan.this)
                             : null;
+        }
+
+        /** Adapters claim this execution once, after checking their required delegates. */
+        public synchronized void claim() {
+            if (bound) throw new StrategyException(StrategyException.Code.EXECUTION_ALREADY_BOUND);
+            bound = true;
         }
 
         public InteractionPlan plan() {

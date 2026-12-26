@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.data.message.*;
 import dev.langchain4j.invocation.InvocationContext;
+import dev.langchain4j.model.ModelProvider;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.request.ChatRequestParameters;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.service.tool.*;
 import dev.spancase.core.contract.Contracts;
@@ -55,7 +57,8 @@ class LangChain4jScenarioTest {
                         "callId",
                         "id",
                         "failureType",
-                        "failureStage"),
+                        "failureStage",
+                        "temperature"),
                 Map.of(),
                 Set.of(),
                 Map.of());
@@ -330,5 +333,197 @@ class LangChain4jScenarioTest {
                 IllegalStateException.class,
                 () -> scenario.tool(() -> FIND).execute(request, null));
         assertEquals(0, liveTools);
+    }
+
+    @Test
+    void aSecondScenarioCannotInheritConsumedOutcomes() {
+        record(FULL, false);
+        var plan = InteractionPlan.fixture("one", Model.RECORDED, Tool.RECORDED);
+        var execution = plan.open(store(), "first");
+        var builder = LangChain4jScenario.builder(execution);
+        var another = LangChain4jScenario.builder(execution);
+        var scenario = builder.build();
+        assertEquals("fixture answer", scenario.tool(() -> FIND).execute(ask(scenario), null));
+        assertEquals(4, scenario.finish().size());
+        assertEquals(
+                EXECUTION_ALREADY_BOUND,
+                assertThrows(StrategyException.class, builder::build).code());
+        assertEquals(
+                EXECUTION_ALREADY_BOUND,
+                assertThrows(StrategyException.class, another::build).code());
+        var fresh = LangChain4jScenario.builder(plan.open(store(), "second")).build();
+        assertEquals(
+                RequestMatcher.Code.REPLAY_UNCONSUMED_INTERACTION,
+                assertThrows(RequestMatcher.Failure.class, fresh::finish).code());
+    }
+
+    @Test
+    void missingDelegatesDoNotClaimAnExecution() {
+        var execution = InteractionPlan.live(Tool.DENY).open(store(), "current");
+        var builder = LangChain4jScenario.builder(execution);
+        assertEquals(
+                MODEL_BINDING_MISMATCH,
+                assertThrows(StrategyException.class, builder::build).code());
+        var scenario = builder.liveModel(liveModel()).build();
+        assertEquals(
+                EXECUTION_ALREADY_BOUND,
+                assertThrows(StrategyException.class, builder::build).code());
+        assertEquals(
+                MODEL_BINDING_MISMATCH,
+                assertThrows(
+                                StrategyException.class,
+                                () -> scenario.model(ModelProvider.OPEN_AI, DEFAULTS, () -> TURN))
+                        .code());
+        assertEquals(0, liveModels);
+    }
+
+    @Test
+    void duplicateLiveCallIdsCannotSelectAnOutcome() {
+        record(FULL, false);
+        var execution =
+                InteractionPlan.fixture("one", Model.LIVE, Tool.RECORDED).open(store(), "current");
+        var model =
+                new ChatModel() {
+                    @Override
+                    public ChatResponse doChat(ChatRequest request) {
+                        return ChatResponse.builder()
+                                .aiMessage(
+                                        AiMessage.from(
+                                                REQUEST.toBuilder().name("different").build(),
+                                                REQUEST))
+                                .build();
+                    }
+                };
+        var scenario = LangChain4jScenario.builder(execution).liveModel(model).build();
+        ask(scenario);
+        assertRejectedBeforeConsumption(execution, scenario, REQUEST);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void staleOrAlteredRequestCannotBorrowTheCurrentLiveParent(boolean reuseId) {
+        record(FULL, false);
+        var execution =
+                InteractionPlan.fixture("one", Model.LIVE, Tool.RECORDED).open(store(), "current");
+        var earlier = REQUEST.toBuilder().id("earlier").build();
+        var current =
+                REQUEST.toBuilder()
+                        .id(reuseId ? "earlier" : "current")
+                        .arguments("{\"id\":43}")
+                        .build();
+        var turns = new ArrayDeque<>(List.of(earlier, current));
+        var model =
+                new ChatModel() {
+                    @Override
+                    public ChatResponse doChat(ChatRequest request) {
+                        return ChatResponse.builder()
+                                .aiMessage(AiMessage.from(turns.remove()))
+                                .build();
+                    }
+                };
+        var scenario = LangChain4jScenario.builder(execution).liveModel(model).build();
+        var stale =
+                scenario.model(() -> Operation.keyed("turn", "earlier"))
+                        .chat(QUESTION)
+                        .aiMessage()
+                        .toolExecutionRequests()
+                        .getFirst();
+        assertEquals(current, ask(scenario));
+        assertRejectedBeforeConsumption(execution, scenario, stale);
+    }
+
+    private static void assertRejectedBeforeConsumption(
+            InteractionPlan.Execution execution,
+            LangChain4jScenario scenario,
+            ToolExecutionRequest request) {
+        var session = execution.replay().orElseThrow();
+        var remaining = session.unconsumed();
+        assertEquals(1, remaining.size());
+        var failure =
+                assertThrows(
+                        StrategyException.class,
+                        () -> scenario.tool(() -> FIND).executeWithContext(request, null));
+        assertEquals(REPLAY_TOOL_ID_UNRESOLVED, failure.code());
+        assertFalse(failure.getMessage().contains("42"));
+        assertEquals(remaining, session.unconsumed());
+        assertThrows(IllegalStateException.class, scenario::finish);
+    }
+
+    @Test
+    void currentProviderIdAndCanonicalArgumentsCanDifferFromTheFixture() {
+        record(FULL, false);
+        var execution =
+                InteractionPlan.fixture("one", Model.LIVE, Tool.RECORDED).open(store(), "current");
+        var scenario = LangChain4jScenario.builder(execution).liveModel(liveModel()).build();
+        var request = ask(scenario).toBuilder().arguments("{ \"id\" : 42.00 }").build();
+        assertNotEquals(REQUEST.id(), request.id());
+        assertEquals("fixture answer", scenario.tool(() -> FIND).execute(request, null));
+        assertEquals(4, scenario.finish().size());
+    }
+
+    private static final ChatRequestParameters DEFAULTS =
+            ChatRequestParameters.builder().temperature(0.3).build();
+
+    private void recordProvider() {
+        var capture = new LangChain4jCapture("lookup", "original", FULL);
+        var provider =
+                new ChatModel() {
+                    @Override
+                    public ModelProvider provider() {
+                        return ModelProvider.OPEN_AI;
+                    }
+
+                    @Override
+                    public ChatRequestParameters defaultRequestParameters() {
+                        return DEFAULTS;
+                    }
+
+                    @Override
+                    public ChatResponse doChat(ChatRequest request) {
+                        return ChatResponse.builder().aiMessage(AiMessage.from("answer")).build();
+                    }
+                };
+        capture.model(provider, Provenance.STUBBED, () -> TURN).chat(QUESTION);
+        capture.save(root, "one", ExecutionEvent.Outcome.SUCCEEDED, RecordingStore.Storage.INLINE);
+    }
+
+    private LangChain4jScenario providerReplay(RequestMatcher.DriftPolicy drift) {
+        var execution =
+                InteractionPlan.fixture("one", Model.RECORDED, Tool.STUBBED)
+                        .open(store(), "current", drift, Normalization.NONE);
+        return LangChain4jScenario.builder(execution)
+                .stubbedTool((request, memory) -> fail())
+                .build();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = RequestMatcher.DriftPolicy.class,
+            names = {"FAIL", "WARN"})
+    void mixedReplayUsesDeclaredProviderAndDefaults(RequestMatcher.DriftPolicy drift) {
+        recordProvider();
+        var scenario = providerReplay(drift);
+        var model = scenario.model(ModelProvider.OPEN_AI, DEFAULTS, () -> TURN);
+        assertEquals("answer", model.chat(QUESTION).aiMessage().text());
+        assertTrue(scenario.warnings().isEmpty());
+        assertEquals(2, scenario.finish().size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void strictMixedReplayDetectsChangesToEitherProviderOrDefaults(boolean changeProvider) {
+        recordProvider();
+        var scenario = providerReplay(RequestMatcher.DriftPolicy.FAIL);
+        var model =
+                scenario.model(
+                        changeProvider ? ModelProvider.OTHER : ModelProvider.OPEN_AI,
+                        changeProvider
+                                ? DEFAULTS
+                                : ChatRequestParameters.builder().temperature(0.7).build(),
+                        () -> TURN);
+        var failure = assertThrows(RequestMatcher.Failure.class, () -> model.chat(QUESTION));
+        assertEquals(RequestMatcher.Code.MODEL_REQUEST_DRIFT, failure.code());
+        assertTrue(scenario.events().isEmpty());
+        assertThrows(IllegalStateException.class, scenario::finish);
     }
 }

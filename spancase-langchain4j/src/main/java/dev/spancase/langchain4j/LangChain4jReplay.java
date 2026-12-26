@@ -229,20 +229,24 @@ public final class LangChain4jReplay implements ScenarioRun {
 
     private ToolAttempt startTool(
             Operation operation, ToolExecutionRequest request, boolean context) {
-        var id = run.invocations.replayTool(operation, request);
+        boolean liveModel = !session.plan().replays(MODEL_REQUEST);
+        var id = run.invocations.replayTool(operation, request, liveModel);
         var target = new Tool(request.name());
+        var arguments = ChatPayloads.arguments(request);
         var outcome =
                 begin(
                         id,
                         target,
                         TOOL_CALL,
-                        ChatPayloads.arguments(request),
+                        arguments,
                         result -> {
+                            if (liveModel) run.invocations.validateLiveProposal(request, arguments);
                             if (!context && answers.failsOnRead(result.sequence()))
                                 throw new IllegalStateException(
                                         "REPLAY_RESULT_READ_REQUIRES_CONTEXT sequence="
                                                 + result.sequence());
                         });
+        if (liveModel && outcome.kind() == TOOL_RESULT) run.invocations.consumed(request.id());
         if (answers.failsOnRead(outcome.sequence())) run.pending.add(id);
         else complete(id, target, outcome);
         return new ToolAttempt(id, target, outcome);

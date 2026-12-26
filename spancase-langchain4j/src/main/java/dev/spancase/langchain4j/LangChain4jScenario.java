@@ -4,7 +4,9 @@ import static dev.spancase.core.recording.StrategyException.Code.*;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.invocation.InvocationContext;
+import dev.langchain4j.model.ModelProvider;
 import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequestParameters;
 import dev.langchain4j.service.tool.*;
 import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.ExecutionEvent.Provenance;
@@ -63,6 +65,7 @@ public final class LangChain4jScenario implements ScenarioRun {
                 throw new StrategyException(MODEL_BINDING_MISMATCH);
             if ((plan.tool() == Tool.LIVE || plan.tool() == Tool.STUBBED) && tool == null)
                 throw new StrategyException(TOOL_BINDING_MISMATCH);
+            execution.claim();
             return new LangChain4jScenario(this);
         }
     }
@@ -88,6 +91,13 @@ public final class LangChain4jScenario implements ScenarioRun {
             case LIVE -> capture.model(model, Provenance.LIVE, operation);
             case RECORDED -> replay.model(operation);
         };
+    }
+
+    /** Compare a recorded model with the expected provider and defaults without a live client. */
+    public ChatModel model(
+            ModelProvider provider, ChatRequestParameters defaults, Supplier<Operation> operation) {
+        if (plan.model() != Model.RECORDED) throw new StrategyException(MODEL_BINDING_MISMATCH);
+        return replay.model(provider, defaults, operation);
     }
 
     public ToolExecutor tool(Supplier<Operation> operation) {

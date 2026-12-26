@@ -3,6 +3,8 @@ package dev.spancase.core.recording;
 /** Fixed diagnostics, safe to report even if a tool request contains private data. */
 public final class StrategyException extends IllegalStateException {
     public enum Code {
+        EXECUTION_ALREADY_BOUND,
+        REPLAY_TOOL_ID_UNRESOLVED,
         MODEL_BINDING_MISMATCH,
         TOOL_BINDING_MISMATCH,
         TOOL_EXECUTION_DENIED
@@ -15,7 +17,12 @@ public final class StrategyException extends IllegalStateException {
                 code
                         + ". "
                         + switch (code) {
-                            case MODEL_BINDING_MISMATCH -> "Supply a model delegate only for LIVE.";
+                            case EXECUTION_ALREADY_BOUND ->
+                                    "Open a fresh execution for each scenario.";
+                            case REPLAY_TOOL_ID_UNRESOLVED ->
+                                    "Use a pending tool request from the current model response.";
+                            case MODEL_BINDING_MISMATCH ->
+                                    "Supply a delegate for LIVE and replay settings only for RECORDED.";
                             case TOOL_BINDING_MISMATCH ->
                                     "Bind exactly the configured live or stub tool. RECORDED and DENY accept no delegate.";
                             case TOOL_EXECUTION_DENIED -> "This scenario forbids tool execution.";

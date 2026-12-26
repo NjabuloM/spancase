@@ -56,7 +56,9 @@ void findCustomer(LangChain4jScenario run, ScenarioOutput output) {
 }
 ```
 
-Import `LangChain4jScenario` and `Operation` from `dev.spancase.langchain4j`. See the [executable JUnit tests](../spancase-junit-jupiter/src/test/java/dev/spancase/junit/jupiter/SpanCaseExtensionTest.java) for a self-contained lookup. For a standalone run, pass `plan.open(store, "run-1")` to the builder, then call `run.finish()` to verify completion and obtain the observations. JUnit does this automatically and checks the current contracts. Neither path writes a candidate or updates a baseline.
+Import `LangChain4jScenario` and `Operation` from `dev.spancase.langchain4j`. See the [executable JUnit tests](../spancase-junit-jupiter/src/test/java/dev/spancase/junit/jupiter/SpanCaseExtensionTest.java) for a self-contained lookup.
+
+Reuse the `InteractionPlan` and open a fresh execution for each scenario. For a standalone run, pass `plan.open(store, "run-1")` to the builder, then call `run.finish()` to verify completion and obtain the observations. A second build with that execution fails with `EXECUTION_ALREADY_BOUND`, even from a different builder. JUnit opens a new execution for each invocation and checks the current contracts. Neither path writes a candidate or updates a baseline.
 
 ## Bind only the selected delegates
 
@@ -68,9 +70,22 @@ Import `LangChain4jScenario` and `Operation` from `dev.spancase.langchain4j`. Se
 
 The builder rejects missing, duplicate or conflicting delegates with `MODEL_BINDING_MISMATCH` or `TOOL_BINDING_MISMATCH` before returning an executable scenario. Supply one executor that routes the selected tools for the run. SpanCase controls calls through its decorators. Application code and custom adapters remain responsible for their own external calls.
 
+## Replay a provider-backed model
+
+For a `Model.RECORDED` plan, `run.model(operation)` assumes `ModelProvider.OTHER` and empty defaults. If the original client used different settings, supply the expected provider and defaults explicitly. This example uses `dev.langchain4j.model.ModelProvider` and `dev.langchain4j.model.chat.request.ChatRequestParameters`.
+
+```java
+var defaults = ChatRequestParameters.builder().temperature(0.3).build();
+var model = run.model(ModelProvider.OPEN_AI, defaults,
+        () -> Operation.positional("model-turn"));
+```
+
+The adapter compares the effective request without constructing a live client. Changes to the provider or effective parameters still trigger the configured drift policy. A live model supplies its own defaults and rejects this overload.
+
 ## Matching and evidence
 
-- A live model can make extra turns. Recorded tools use the parent model's logical address, the tool operation and occurrence, the retry attempt, the tool name and complete canonical arguments. Provider call IDs can change. An unknown parent cannot borrow another turn's result.
+- A live model can make extra turns. Pass the pending request from the current live response to the tool executor. Its call ID can differ from the fixture's ID. Within the live response the ID must identify one pending proposal with the same name and equivalent JSON arguments. Stale or ambiguous requests invalidate the run before the recorded outcome is consumed.
+- Recorded tools match the parent model's logical address, the tool operation and occurrence, the retry attempt, the tool name and complete canonical arguments. An unknown parent cannot borrow another turn's result.
 - Recorded model responses must include the data needed to reconstruct assistant messages, including embedded tool requests. A stubbed or live tool supplies its own result, so a missing recorded tool result does not block that combination.
 - Preflight checks all selected outcomes and failures, including retries. Completion requires every selected recorded interaction and attempt. Model drift checks apply only to recorded models. See [request matching](request-matching.md) for normalization and strict drift checks.
 - Model and tool observations share one execution ID and sequence. Their provenance follows the chosen source. [Capture and read policies](recording-storage.md#configure-capture) still apply. A contract requiring withheld evidence can fail even when the interaction succeeded.
