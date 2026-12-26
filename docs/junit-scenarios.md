@@ -79,7 +79,11 @@ class GreetingTest {
 
 Choose the model and tool strategies independently in that order. Each accepts `STUBBED` or `LIVE` during recording. The [capture decorators](langchain4j-capture.md#wrap-the-delegates) require matching declarations. Supply your own isolated delegates. A live delegate can have real side effects.
 
-After a successful test and teardown the extension closes the run, writes an immutable candidate, then checks its retained events. A failing contract can leave a candidate for inspection. An aborted test, thrown assertion or incomplete interaction prevents publication. Use a new candidate ID for each recording. Reusing an ID fails with `RECORDING_ID_COLLISION`.
+Use a separate `@Test` method for each managed scenario. Dynamic children have a different lifecycle from their factory. SpanCase rejects `@TestFactory` and composed factory annotations with `UNSUPPORTED_TEST_FACTORY` before creating the adapter or invoking the factory.
+
+SpanCase completes the run when Jupiter closes the invocation store, after application teardown and all extensions' `AfterEachCallback` methods. This also works with `junit.jupiter.extensions.store.close.autocloseable.enabled=false`. An aborted test, thrown assertion, failed teardown callback or incomplete interaction prevents publication. A failure in a later store resource or class-level cleanup cannot undo publication.
+
+SpanCase writes the immutable candidate before checking its retained events, so a contract violation leaves the candidate available for inspection. Use a new candidate ID for each recording. Reusing an ID fails with `RECORDING_ID_COLLISION`.
 
 ## Replay a fixture
 
@@ -104,7 +108,7 @@ Replay supplies recorded model and tool outcomes. Use `replay.tool(() -> Operati
 
 The default [drift policy](request-matching.md) is `WARN` with no normalization. `FAIL` rejects changed or unavailable model inputs. `IGNORE` skips model comparison. Tool checks stay strict. [Offline replay](deterministic-replay.md) supports sequential, non-streaming calls and cannot predict a live model's reaction to a changed prompt.
 
-The optional `ScenarioOutput` parameter accepts one application result on the scenario thread. Submit it after the last interaction. Output contracts check this run's value, including during replay. They require an explicit final output even when the last model response is available.
+The optional `ScenarioOutput` parameter accepts one application result on the scenario thread. Submit it after the last interaction. Output contracts check this run's value, including during replay. They require an explicit final output even when the last model response is available. SpanCase chooses an unused name for the output event, so application operations can use `final-output` with any occurrence policy.
 
 ## Read test results
 

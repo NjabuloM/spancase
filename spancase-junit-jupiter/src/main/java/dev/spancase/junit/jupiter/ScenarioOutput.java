@@ -6,11 +6,13 @@ import dev.spancase.core.event.Payload;
 import dev.spancase.core.recording.RecordingStore;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
 /** Optional test parameter for the value produced by the application, including during replay. */
 public final class ScenarioOutput {
+    private static final String OUTPUT = "final-output";
     private final RecordingStore store;
     private final String executionId;
     private final Thread owner = Thread.currentThread();
@@ -27,16 +29,17 @@ public final class ScenarioOutput {
         if (Thread.currentThread() != owner || approved != null)
             throw new IllegalStateException("Submit once on the scenario thread");
         submitted = Instant.now();
-        approved = store.policy().capture(event(0, Objects.requireNonNull(value))).payload();
+        approved =
+                store.policy().capture(event(OUTPUT, 0, Objects.requireNonNull(value))).payload();
     }
 
-    private ExecutionEvent event(long sequence, Payload value) {
+    private ExecutionEvent event(String name, long sequence, Payload value) {
         return new ExecutionEvent(
                 store.scenarioId(),
                 executionId,
-                "final-output",
+                name,
                 sequence,
-                new Invocation("final-output", null, "final-output", null, null, 0),
+                new Invocation(name, null, name, null, null, 0),
                 ExecutionEvent.Kind.FINAL_OUTPUT,
                 ExecutionEvent.Provenance.LIVE,
                 null,
@@ -48,11 +51,20 @@ public final class ScenarioOutput {
 
     List<ExecutionEvent> appendTo(List<ExecutionEvent> events) {
         if (approved == null) return events;
-        if (events.stream().anyMatch(e -> e.kind() == ExecutionEvent.Kind.FINAL_OUTPUT))
-            throw new IllegalStateException("Duplicate application output");
+        var used = new HashSet<String>();
+        for (var event : events) {
+            if (event.kind() == ExecutionEvent.Kind.FINAL_OUTPUT)
+                throw new IllegalStateException("Duplicate application output");
+            used.add(event.eventId());
+            used.add(event.invocation().id());
+            used.add(event.invocation().operation());
+        }
+        String name = OUTPUT;
+        for (int suffix = 1; used.contains(name); suffix++) name = OUTPUT + "-" + suffix;
         var result = new ArrayList<>(events);
         result.add(
                 event(
+                        name,
                         events.isEmpty() ? 0 : Math.incrementExact(events.getLast().sequence()),
                         approved));
         return List.copyOf(result);

@@ -11,12 +11,13 @@ import dev.spancase.core.recording.*;
 import java.util.*;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.extension.*;
+import org.junit.platform.commons.support.AnnotationSupport;
 
 /** Register one immutable scenario per test class with @RegisterExtension. */
 public final class SpanCaseExtension
         implements BeforeEachCallback,
-                AfterEachCallback,
                 ParameterResolver,
                 TestExecutionExceptionHandler,
                 LifecycleMethodExecutionExceptionHandler {
@@ -43,8 +44,22 @@ public final class SpanCaseExtension
         }
     }
 
+    // Jupiter 5 still closes CloseableResource when automatic AutoCloseable cleanup is disabled.
+    @SuppressWarnings("deprecation")
     private record Active(
-            String executionId, ScenarioRun run, ReplaySession session, ScenarioOutput output) {}
+            SpanCaseExtension extension,
+            ExtensionContext context,
+            String executionId,
+            ScenarioRun run,
+            ReplaySession session,
+            ScenarioOutput output)
+            implements AutoCloseable, ExtensionContext.Store.CloseableResource {
+        @Override
+        public void close() {
+            // All AfterEachCallbacks have run, including those registered before SpanCase.
+            if (context.getExecutionException().isEmpty()) extension.complete(context, this);
+        }
+    }
 
     private final Plan plan;
     private final SkipPolicy skips;
@@ -132,6 +147,12 @@ public final class SpanCaseExtension
     @Override
     public void beforeEach(ExtensionContext context) {
         var store = plan.store();
+        if (AnnotationSupport.isAnnotated(context.getRequiredTestMethod(), TestFactory.class))
+            throw new ScenarioFailure(
+                    "UNSUPPORTED_TEST_FACTORY scenario="
+                            + store.scenarioId()
+                            + ". Use a separate @Test method for each managed scenario.",
+                    List.of());
         var categories = new TreeSet<>(store.policy().enabled());
         var disabled = EnumSet.allOf(CapturePolicy.Category.class);
         disabled.removeAll(categories);
@@ -182,6 +203,8 @@ public final class SpanCaseExtension
                     .put(
                             Active.class,
                             new Active(
+                                    this,
+                                    context,
                                     id,
                                     Objects.requireNonNull(run),
                                     session,
@@ -211,22 +234,21 @@ public final class SpanCaseExtension
 
     @Override
     public void handleTestExecutionException(ExtensionContext context, Throwable error) {
-        throw failure(context, error);
+        throw failure(active(context), error);
     }
 
     @Override
     public void handleBeforeEachMethodExecutionException(
             ExtensionContext context, Throwable error) {
-        throw failure(context, error);
+        throw failure(active(context), error);
     }
 
     @Override
     public void handleAfterEachMethodExecutionException(ExtensionContext context, Throwable error) {
-        throw failure(context, error);
+        throw failure(active(context), error);
     }
 
-    private ScenarioFailure failure(ExtensionContext context, Throwable error) {
-        var active = active(context);
+    private ScenarioFailure failure(Active active, Throwable error) {
         if (active != null
                 && active.session() != null
                 && active.session().firstRejection().isPresent())
@@ -235,10 +257,7 @@ public final class SpanCaseExtension
         return ScenarioFailure.safe(plan.store().scenarioId(), error);
     }
 
-    @Override
-    public void afterEach(ExtensionContext context) {
-        var active = active(context);
-        if (active == null || context.getExecutionException().isPresent()) return;
+    private void complete(ExtensionContext context, Active active) {
         List<ContractResult> results;
         try {
             var events = active.output().appendTo(active.run().finish());
@@ -268,7 +287,7 @@ public final class SpanCaseExtension
             }
             results = plan.contracts().evaluate(events);
         } catch (Throwable error) {
-            throw failure(context, error);
+            throw failure(active, error);
         }
         var violations = new ArrayList<String>();
         for (var result : results) {

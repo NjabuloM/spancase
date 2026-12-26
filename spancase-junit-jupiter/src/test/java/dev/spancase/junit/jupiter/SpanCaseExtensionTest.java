@@ -13,13 +13,18 @@ import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.service.tool.ToolExecutor;
 import dev.spancase.core.contract.*;
+import dev.spancase.core.event.ExecutionEvent;
+import dev.spancase.core.event.Invocation;
 import dev.spancase.core.event.Payload;
 import dev.spancase.core.recording.*;
 import dev.spancase.langchain4j.*;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
 import java.nio.file.*;
+import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.extension.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -27,6 +32,7 @@ import org.junit.platform.engine.reporting.ReportEntry;
 import org.junit.platform.launcher.*;
 import org.junit.platform.launcher.core.*;
 import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
+import org.junit.platform.launcher.listeners.TestExecutionSummary;
 
 /** Run real Jupiter invocations, including deliberately failing cases, and inspect the reports. */
 @Execution(ExecutionMode.SAME_THREAD)
@@ -178,6 +184,75 @@ class SpanCaseExtensionTest {
         }
     }
 
+    static class FailingCleanup implements AfterEachCallback {
+        @Override
+        public void afterEach(ExtensionContext context) {
+            throw new AssertionError("cleanup failed");
+        }
+    }
+
+    @ExtendWith(FailingCleanup.class)
+    static class LateFailure extends RecordLookup {}
+
+    static class Aborted extends Example {
+        @Test
+        void abort(LangChain4jCapture capture) {
+            lookup(capture);
+            Assumptions.abort("private reason");
+        }
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @TestFactory
+    @interface Scenarios {}
+
+    static class Factory extends Example {
+        static boolean entered;
+        static boolean childRan;
+
+        @TestFactory
+        List<DynamicTest> scenarios(LangChain4jCapture capture, ScenarioOutput output) {
+            entered = true;
+            return List.of(
+                    DynamicTest.dynamicTest(
+                            "lookup",
+                            () -> {
+                                childRan = true;
+                                output.submit(new Payload.Scalar(lookup(capture)));
+                                fail("private assertion");
+                            }));
+        }
+    }
+
+    static class ComposedFactory extends Factory {
+        @Override
+        @Scenarios
+        List<DynamicTest> scenarios(LangChain4jCapture capture, ScenarioOutput output) {
+            return super.scenarios(capture, output);
+        }
+    }
+
+    static class NamedOperation extends Example {
+        static Operation operation;
+
+        @Test
+        void record(LangChain4jCapture capture, ScenarioOutput output) {
+            var model =
+                    capture.model(
+                            new ChatModel() {
+                                @Override
+                                public ChatResponse doChat(ChatRequest request) {
+                                    return ChatResponse.builder()
+                                            .aiMessage(AiMessage.from("Hello"))
+                                            .build();
+                                }
+                            },
+                            STUBBED,
+                            () -> operation);
+            output.submit(new Payload.Scalar(model.chat("greet")));
+        }
+    }
+
     static class PrivateError extends Example {
         @Test
         void error(LangChain4jCapture capture) {
@@ -194,13 +269,18 @@ class SpanCaseExtensionTest {
         }
     }
 
-    private ScenarioFailure launch(
-            Class<? extends Example> example, SpanCaseExtension extension, boolean expectFailure) {
+    private TestExecutionSummary execute(
+            Class<? extends Example> example, SpanCaseExtension extension, boolean autoClose) {
         Example.scenario = extension;
         reports.clear();
         var listener = new SummaryGeneratingListener();
         var request =
-                LauncherDiscoveryRequestBuilder.request().selectors(selectClass(example)).build();
+                LauncherDiscoveryRequestBuilder.request()
+                        .selectors(selectClass(example))
+                        .configurationParameter(
+                                "junit.jupiter.extensions.store.close.autocloseable.enabled",
+                                Boolean.toString(autoClose))
+                        .build();
         try {
             LauncherFactory.create()
                     .execute(
@@ -216,10 +296,15 @@ class SpanCaseExtensionTest {
         } finally {
             Example.scenario = null;
         }
-        var summary = listener.getSummary();
-        assertEquals(1, summary.getTestsStartedCount());
         assertFalse(reports.toString().contains("private"));
         assertFalse(reports.toString().contains("Customer 42"));
+        return listener.getSummary();
+    }
+
+    private ScenarioFailure launch(
+            Class<? extends Example> example, SpanCaseExtension extension, boolean expectFailure) {
+        var summary = execute(example, extension, true);
+        assertEquals(1, summary.getTestsStartedCount());
         if (!expectFailure) {
             assertEquals(
                     1, summary.getTestsSucceededCount(), () -> summary.getFailures().toString());
@@ -243,6 +328,122 @@ class SpanCaseExtensionTest {
     private SpanCaseExtension replay(Contracts rules) {
         return SpanCaseExtension.replay(store, "first", rules, LangChain4jReplay::new)
                 .matching(RequestMatcher.DriftPolicy.FAIL, Normalization.NONE);
+    }
+
+    @Test
+    void rejectsFactoriesBeforeCreatingAnAdapterOrRunningAnyUserCode() {
+        var adapters = new ArrayList<ScenarioRun.Capture>();
+        var managed =
+                SpanCaseExtension.record(
+                        store,
+                        "first",
+                        STUBBED,
+                        STUBBED,
+                        of(),
+                        bindings -> {
+                            adapters.add(bindings);
+                            return new LangChain4jCapture(bindings);
+                        });
+        for (var example : List.of(Factory.class, ComposedFactory.class)) {
+            var summary = execute(example, managed, true);
+            assertEquals(0, summary.getTestsStartedCount());
+            assertEquals(1, summary.getContainersFailedCount());
+            var failure =
+                    assertInstanceOf(
+                            ScenarioFailure.class, summary.getFailures().getFirst().getException());
+            assertTrue(failure.getMessage().contains("UNSUPPORTED_TEST_FACTORY"));
+            assertTrue(failure.getMessage().contains("separate @Test method"));
+            assertFalse(failure.getMessage().contains("private"));
+            assertTrue(adapters.isEmpty());
+            assertFalse(Factory.entered);
+            assertFalse(Factory.childRan);
+            assertFalse(Files.exists(root.resolve("lookup")));
+        }
+    }
+
+    @Test
+    void anAbortedInvocationCannotPublishItsCompletedInteractions() {
+        var summary = execute(Aborted.class, record(), true);
+        assertEquals(1, summary.getTestsAbortedCount());
+        assertFalse(Files.exists(root.resolve("lookup")));
+    }
+
+    @Test
+    void anotherExtensionsLateFailurePreventsPublication() {
+        for (boolean autoClose : List.of(true, false)) {
+            var summary = execute(LateFailure.class, record(), autoClose);
+            assertEquals(1, summary.getTestsFailedCount());
+            assertEquals(
+                    "cleanup failed", summary.getFailures().getFirst().getException().getMessage());
+            assertFalse(Files.exists(root.resolve("lookup")));
+        }
+    }
+
+    @Test
+    void disabledAutoCloseStillPublishesAndReportsViolations() {
+        var managed =
+                SpanCaseExtension.record(
+                        store,
+                        "first",
+                        STUBBED,
+                        STUBBED,
+                        of(atMost("turns", modelCalls(), 1)),
+                        LangChain4jCapture::new);
+        var summary = execute(RecordLookup.class, managed, false);
+        assertEquals(1, summary.getTestsFailedCount());
+        var failure =
+                assertInstanceOf(
+                        ScenarioFailure.class, summary.getFailures().getFirst().getException());
+        assertEquals(FAILED, failure.contractResults().getFirst().status());
+        assertEquals(6, store.load("first").events().size());
+    }
+
+    @Test
+    void finalOutputDoesNotReserveAnApplicationOperationName() {
+        for (var operation :
+                List.of(
+                        Operation.once("final-output"),
+                        Operation.keyed("final-output", "greeting"),
+                        Operation.positional("final-output"))) {
+            NamedOperation.operation = operation;
+            String id = operation.mode().name();
+            var rules = of(output("answer", "{\"const\":\"Hello\"}"));
+            launch(
+                    NamedOperation.class,
+                    SpanCaseExtension.record(
+                            store, id, STUBBED, STUBBED, rules, LangChain4jCapture::new),
+                    false);
+            var events = store.load(id).events();
+            assertEquals(3, events.size());
+            assertEquals("final-output", events.getFirst().invocation().operation());
+            assertNotEquals("final-output", events.getLast().invocation().operation());
+            assertEquals(PASSED, store.update(id, rules).results().get("answer"));
+        }
+    }
+
+    @Test
+    void finalOutputAvoidsExistingEventAndInvocationIdsIncludingSuffixes() {
+        var output = new ScenarioOutput(store, "run");
+        var request =
+                new ExecutionEvent(
+                        "lookup",
+                        "run",
+                        "final-output-1",
+                        0,
+                        new Invocation("final-output-2", null, "final-output", null, null, 0),
+                        ExecutionEvent.Kind.MODEL_REQUEST,
+                        STUBBED,
+                        new ExecutionEvent.Model("stub", null),
+                        Instant.EPOCH,
+                        null,
+                        null,
+                        new Payload.Scalar("greet"));
+        output.submit(new Payload.Scalar("Hello"));
+        var result = output.appendTo(List.of(request)).getLast();
+        assertEquals(ExecutionEvent.Kind.FINAL_OUTPUT, result.kind());
+        assertNotEquals(request.eventId(), result.eventId());
+        assertNotEquals(request.invocation().id(), result.invocation().id());
+        assertNotEquals(request.invocation().operation(), result.invocation().operation());
     }
 
     @Test
