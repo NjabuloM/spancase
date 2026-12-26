@@ -183,14 +183,19 @@ public final class Contracts {
                     if (events.isEmpty()) return List.of(unavailable(NO_OBSERVATIONS, null));
                     var start = events.getFirst().timestamp();
                     var previous = start;
+                    ExecutionEvent firstBreach = null;
                     for (var event : events) {
                         if (event.timestamp().isBefore(previous))
                             return List.of(unavailable(CLOCK_REVERSED, event));
-                        if (Duration.between(start, event.timestamp()).compareTo(limit) > 0)
-                            return List.of(at(DURATION_EXCEEDED, event));
+                        // A later clock reversal invalidates even an earlier apparent breach.
+                        if (firstBreach == null
+                                && Duration.between(start, event.timestamp()).compareTo(limit) > 0)
+                            firstBreach = event;
                         previous = event.timestamp();
                     }
-                    return List.of();
+                    return firstBreach == null
+                            ? List.of()
+                            : List.of(at(DURATION_EXCEEDED, firstBreach));
                 });
     }
 

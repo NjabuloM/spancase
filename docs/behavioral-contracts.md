@@ -43,7 +43,7 @@ Pass `capture.events()`, `store.load("example").events()` or `replay.events()` a
 | `before(id, first, second)` | Each second call needs a strictly earlier first call. Add `require` separately to demand that the second call occurs. |
 | `allowTools(id, names)` | Reject every tool call outside the set. |
 | `noToolErrors(id)` or `noModelErrors(id)` | Report every matching failure, including failures followed by successful retries. |
-| `maxDuration(id, limit)` | Compare the elapsed time from the first observation to the last with a `java.time.Duration`. Include gaps between calls and count overlapping time once. Empty streams and backward clock readings lack reliable timing evidence. |
+| `maxDuration(id, limit)` | Measure elapsed time from the first observation to the last, including gaps and counting overlapping time once. Report the first event over the limit. An empty stream or a clock reversal anywhere in the execution yields `NOT_EVALUATED`, even after an apparent breach. |
 | `arguments(id, toolName, schema)` | Check each call to that tool. Add `require` if a missing call should fail. |
 | `output(id, schema)` | Check the structured `FINAL_OUTPUT` event supplied by the application. A model response alone gives no evidence of the final application output. |
 
@@ -52,6 +52,8 @@ Use `tool("lookup_customer")` to match a tool name, `operation("lookup")` to mat
 ## Choose the evidence for a schema
 
 Supply a JSON Schema Draft 2020-12 document as a string. SpanCase checks the schema at configuration time with the bundled meta-schema. Use local references such as `#/$defs/id`. External resources are disabled. Validation operates on JSON values, so a string containing JSON remains a string.
+
+`multipleOf` uses exact decimal arithmetic for both the value and the divisor, including integers above 2⁵³. Size constraints (`minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties`, `maxProperties`, `minContains` and `maxContains`) must fit in the range 0 through 2,147,483,647. SpanCase rejects larger limits when you construct the rule.
 
 By default the rule needs the complete payload. Pass a JSON Pointer before the schema to require just one value, for example `output("country", "/address/country", "{\"const\":\"ZA\"}")`. The same selection works for tool arguments. Array indices retain their original positions. Escape `~` as `~0` and `/` as `~1`.
 

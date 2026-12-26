@@ -17,6 +17,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ContractSchemaTest {
@@ -217,5 +218,131 @@ class ContractSchemaTest {
         assertEquals(
                 List.of(FAILED),
                 statuses(rules, outputEvent(EventJson.parseValue("1.0000000000000000002"))));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "9007199254740993,2,FAILED",
+        "9007199254740993,3,PASSED",
+        "9007199254740995,5,PASSED",
+        "99999999999999999,2,FAILED",
+        "-9007199254740993,3,PASSED",
+        "9.007199254740993e15,2,FAILED",
+        "18446744073709551617,2,FAILED",
+        "18014398509481986,9007199254740993,PASSED",
+        "18014398509481984,9007199254740993,FAILED",
+        "36893488147419103234,18446744073709551617,PASSED",
+        "1.8014398509481986e16,9.007199254740993e15,PASSED"
+    })
+    void checksIntegerMultiplesExactlyForArgumentsAndOutput(
+            String value, String divisor, ContractResult.Status expected) {
+        var schema =
+                """
+                {"type":"integer","multipleOf":%s}
+                """
+                        .formatted(divisor);
+        var rules =
+                of(arguments("arguments", "lookup", "/n", schema), output("result", "/n", schema));
+        var payload = EventJson.parseValue("{\"n\":" + value + "}");
+        assertEquals(
+                List.of(expected, expected),
+                statuses(rules, event(2, TOOL_CALL, payload), outputEvent(payload)));
+    }
+
+    @Test
+    void preservesMultipleOfSemanticsForFractionsAndNonNumbers() {
+        var rules = of(output("quarter", "{\"multipleOf\":0.25}"));
+        assertEquals(List.of(PASSED), statuses(rules, outputEvent(EventJson.parseValue("-1.25"))));
+        assertEquals(List.of(FAILED), statuses(rules, outputEvent(EventJson.parseValue("1.26"))));
+        assertEquals(List.of(PASSED), statuses(rules, outputEvent(new Scalar("text"))));
+        assertEquals(List.of(PASSED), statuses(rules, outputEvent(new Scalar(null))));
+        assertThrows(IllegalArgumentException.class, () -> output("zero", "{\"multipleOf\":0}"));
+    }
+
+    @Test
+    void appliesMultipleOfInsideReferencedSchemasWithAnExplicitDialect() {
+        var schema =
+                """
+                {"$schema":"https://json-schema.org/draft/2020-12/schema",
+                 "$defs":{"even":{"type":"number","multipleOf":2}},
+                 "properties":{"n":{"$ref":"#/$defs/even"}}}
+                """;
+        var rules = of(output("result", schema));
+        assertEquals(
+                List.of(FAILED),
+                statuses(rules, outputEvent(EventJson.parseValue("{\"n\":9007199254740993}"))));
+        assertEquals(
+                List.of(PASSED),
+                statuses(rules, outputEvent(EventJson.parseValue("{\"n\":9007199254740994}"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "minLength",
+                "maxLength",
+                "minItems",
+                "maxItems",
+                "minProperties",
+                "maxProperties",
+                "minContains",
+                "maxContains"
+            })
+    void rejectsUnsupportedSchemaSizeConstraints(String keyword) {
+        var schema =
+                """
+                {"properties":{"private-field":{"%s":2147483648}}}
+                """
+                        .formatted(keyword);
+        var error = assertThrows(IllegalArgumentException.class, () -> output("size", schema));
+        assertFalse(error.getMessage().contains("private-field"));
+        assertNull(error.getCause());
+    }
+
+    @Test
+    void enforcesSupportedBoundsInsideSchemas() {
+        var schema =
+                """
+                {"minProperties":1,"maxProperties":1,"properties":{"items":{
+                  "minItems":2,"maxItems":3,"minContains":1,"maxContains":1,
+                  "contains":{"type":"string","minLength":2,"maxLength":3}
+                }}}
+                """;
+        var rules = of(output("bounds", schema));
+        assertEquals(
+                List.of(PASSED),
+                statuses(rules, outputEvent(EventJson.parseValue("{\"items\":[\"hi\",0]}"))));
+        for (String invalid :
+                List.of(
+                        "{}",
+                        "{\"items\":[\"ok\"]}",
+                        "{\"items\":[\"ok\",0,0,0]}",
+                        "{\"items\":[\"a\",\"long\"]}",
+                        "{\"items\":[\"hi\",\"yes\"]}",
+                        "{\"items\":[\"ok\",0],\"other\":1}")) {
+            assertEquals(
+                    List.of(FAILED), statuses(rules, outputEvent(EventJson.parseValue(invalid))));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"$defs\":{\"unused\":{\"minLength\":2147483648}}}",
+                "{\"anyOf\":[true,{\"maxProperties\":2.147483648e9}]}",
+                "{\"minItems\":18446744073709551617}"
+            })
+    void rejectsOversizedLimitsRegardlessOfRepresentationOrSchemaBranch(String schema) {
+        assertThrows(IllegalArgumentException.class, () -> output("bounds", schema));
+    }
+
+    @Test
+    void boundsOnlySchemaKeywordsAndPreservesDataNamedLikeKeywords() {
+        var schema =
+                """
+                {"maxProperties":2147483647,"properties":{"minLength":{"const":{"maxItems":2147483648}}}}
+                """;
+        var data = EventJson.parseValue("{\"minLength\":{\"maxItems\":2147483648}}");
+        assertEquals(List.of(PASSED), statuses(of(output("bounds", schema)), outputEvent(data)));
     }
 }

@@ -52,8 +52,8 @@ final class ContractSchema {
                     || !META.validate(node, OutputFormat.BOOLEAN))
                 throw new IllegalArgumentException();
             var registry =
-                    SchemaRegistry.withDefaultDialect(
-                            DRAFT_2020_12,
+                    SchemaRegistry.withDialect(
+                            NumericKeyword.DIALECT,
                             builder ->
                                     builder.schemaLoader(
                                             loader ->

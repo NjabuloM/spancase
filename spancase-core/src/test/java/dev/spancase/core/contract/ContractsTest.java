@@ -146,6 +146,51 @@ class ContractsTest {
     }
 
     @Test
+    void clockReversalAfterBudgetBreachMakesTimingUnavailableForEveryBudget() {
+        var end =
+                new ExecutionEvent(
+                        "demo",
+                        "run",
+                        "end",
+                        11,
+                        new Invocation("answer", null, "answer", null, null, 0),
+                        FINAL_OUTPUT,
+                        LIVE,
+                        null,
+                        Instant.EPOCH.plusMillis(5),
+                        null,
+                        null,
+                        new Payload.Scalar("done"));
+        var events =
+                List.of(
+                        event(0, MODEL_REQUEST, "model", 0),
+                        event(10, MODEL_RESPONSE, "model", 0),
+                        end);
+        var rules =
+                of(
+                        maxDuration("short", Duration.ofMillis(7)),
+                        maxDuration("long", Duration.ofMillis(11)));
+        for (var result : rules.evaluate(events)) {
+            assertEquals(NOT_EVALUATED, result.status());
+            assertEquals(1, result.findings().size());
+            var finding = result.findings().getFirst();
+            assertEquals(CONTRACT_EVIDENCE_UNAVAILABLE, finding.code());
+            assertEquals(ContractResult.EvidenceGap.CLOCK_REVERSED, finding.gap());
+            assertEquals(end.sequence(), finding.sequence());
+            assertEquals(FINAL_OUTPUT, finding.kind());
+        }
+    }
+
+    @Test
+    void monotonicDurationRetainsTheFirstBreach() {
+        var result = of(maxDuration("short", Duration.ofMillis(2))).evaluate(RETRY).getFirst();
+        assertEquals(FAILED, result.status());
+        assertEquals(1, result.findings().size());
+        assertEquals(DURATION_EXCEEDED, result.findings().getFirst().code());
+        assertEquals(4L, result.findings().getFirst().sequence());
+    }
+
+    @Test
     void refusesMixedOrUnorderedExecutionsAndTreatsClockReversalAsMissingEvidence() {
         var start = RETRY.getFirst();
         var finish = RETRY.getLast();
