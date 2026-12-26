@@ -175,17 +175,19 @@ As a developer, I want to replay a fixture without external access so that appli
 
 ### SPAN-12 — Define reusable behavioral contracts
 
+**Status: Complete.** See the [contract API and customer lookup example](docs/behavioral-contracts.md).
+
 As a test author, I want deterministic assertions over execution events so that agent behavior can be checked independent of execution mode.
 
 **Depends on:** SPAN-7
 
 **Acceptance criteria**
 
-- Support required/prohibited invocation, invocation counts, ordering, allowlists and execution budgets.
-- Support argument and structured output JSON Schema validation.
-- Report each failure with the violated rule and relevant event.
-- Evaluate contracts on available fields of a `PARTIAL` object. Return `NOT_EVALUATED` when required evidence is unavailable, even if the live contract passed.
-- Keep baseline differences distinct from invariant failures; no LLM judge is used.
+- [x] Support required/prohibited invocation, invocation counts, ordering, allowlists and execution budgets.
+- [x] Support argument and structured output JSON Schema validation.
+- [x] Report each failure with the violated rule and relevant event.
+- [x] Evaluate contracts on available fields of a `PARTIAL` object. Return `NOT_EVALUATED` when required evidence is unavailable, even if the live contract passed.
+- [x] Keep baseline differences distinct from invariant failures. No LLM judge is used.
 
 ### SPAN-13 — Integrate scenarios with JUnit 5
 

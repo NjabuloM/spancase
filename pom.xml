@@ -31,6 +31,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <langchain4j.version>1.25.0</langchain4j.version>
         <jackson.version>2.23.0</jackson.version>
+        <json-schema-validator.version>2.0.8</json-schema-validator.version>
         <junit.version>5.14.3</junit.version>
     </properties>
 
@@ -50,6 +51,11 @@
                 <groupId>com.fasterxml.jackson.core</groupId>
                 <artifactId>jackson-databind</artifactId>
                 <version>${jackson.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.networknt</groupId>
+                <artifactId>json-schema-validator</artifactId>
+                <version>${json-schema-validator.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.junit</groupId>
