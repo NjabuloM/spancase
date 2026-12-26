@@ -1,6 +1,6 @@
 # Recording storage
 
-[RecordingStore](../spancase-core/src/main/java/dev/spancase/core/recording/RecordingStore.java) accepts an ordered list of immutable [execution events](ADR/ADR-001-execution-event-model.md). Each call produces a candidate for review. The store never changes `baseline.json`.
+[RecordingStore](../spancase-core/src/main/java/dev/spancase/core/recording/RecordingStore.java) accepts an ordered list of immutable [execution events](ADR/ADR-001-execution-event-model.md). Each `record` call produces a candidate for review. Only an [explicit update](junit-scenarios.md#approve-a-baseline) changes `baseline.json`.
 
 ## Record a scenario
 
@@ -66,7 +66,7 @@ Only approved events reach staging. The store writes a temporary sibling, closes
 
 Each load verifies the sealed bundle afresh. A digest detects differences relative to the manifest. It cannot authenticate a bundle whose manifest was also replaced. The current store holds a recording and its event stream in memory, so use it for bounded test fixtures.
 
-`forPromotion` performs the storage checks and requires complete payloads for every occurrence of the selected kinds, including retries. A failed execution may still be completely recorded. Contract re-evaluation and the explicit baseline update remain separate steps. Inspect `RecordingException.code()`, `scenarioId()`, `recordingId()` and `eventNumber()` for failures. Event number zero denotes a bundle-level problem.
+`forPromotion` performs the storage checks and requires complete payloads for every occurrence of the selected kinds, including retries. A failed execution may still be completely recorded. Calling `update` reloads the candidate and re-evaluates the supplied contracts before publishing the pointer. Inspect `RecordingException.code()`, `scenarioId()`, `recordingId()`, `contractResults()` and `eventNumber()` for failures. Event number zero denotes a bundle-level problem.
 
 ## Validation evidence
 

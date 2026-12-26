@@ -191,19 +191,21 @@ As a test author, I want deterministic assertions over execution events so that 
 
 ### SPAN-13 — Integrate scenarios with JUnit 5
 
+**Status: Complete.** See the [JUnit 5 scenarios and baseline approval guide](docs/junit-scenarios.md).
+
 As a Java test author, I want a JUnit extension for scenario setup and reporting so that SpanCase fits normal Maven test workflows.
 
 **Depends on:** SPAN-8, SPAN-11, SPAN-12
 
 **Acceptance criteria**
 
-- Configure scenario, mode, fixture/baseline and interaction strategies through a documented Java API.
-- Produce actionable test failures for missing fixtures, replay mismatches and contract violations.
-- By default, fail JUnit with `CONTRACT_EVIDENCE_UNAVAILABLE` if any configured, applicable contract lacks required evidence. Preserve its `NOT_EVALUATED` result even when other contracts pass. Report intentional skips according to configuration.
-- Disclose effective capture settings and replay limitations. Keep raw payloads, suppressed values and source exception text out of JUnit diagnostics.
-- Support record as candidate creation and require an explicit update action for promotion. During update, re-evaluate configured contracts against the immutable candidate events and reject `NOT_EVALUATED`, `SKIPPED` or `FAILED`; when no contracts are configured, require explicit developer approval.
-- Publish `baseline.json` under the same scenario lock. Demonstrate atomic first installation and replacement, and that unsupported replacement leaves the previous pointer unchanged.
-- Ensure missing recordings never trigger automatic record-if-missing behavior.
+- [x] Configure scenario, mode, fixture/baseline and interaction strategies through a documented Java API.
+- [x] Produce actionable test failures for missing fixtures, replay mismatches and contract violations.
+- [x] By default, fail JUnit with `CONTRACT_EVIDENCE_UNAVAILABLE` if any configured, applicable contract lacks required evidence. Preserve its `NOT_EVALUATED` result even when other contracts pass. Report intentional skips according to configuration.
+- [x] Disclose effective capture settings and replay limitations. Keep raw payloads, suppressed values and source exception text out of JUnit diagnostics.
+- [x] Support record as candidate creation and require an explicit update action for promotion. During update, re-evaluate configured contracts against the immutable candidate events and reject `NOT_EVALUATED`, `SKIPPED` or `FAILED`; when no contracts are configured, require explicit developer approval.
+- [x] Publish `baseline.json` under the same scenario lock. Demonstrate atomic first installation and replacement, and that unsupported replacement leaves the previous pointer unchanged.
+- [x] Ensure missing recordings never trigger automatic record-if-missing behavior.
 
 ## Epic 5: Live verification and behavioral comparison
 

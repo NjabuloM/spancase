@@ -16,6 +16,7 @@ public final class ReplaySession {
     private final Map<Long, ExecutionEvent> outcomes = new HashMap<>();
     private final List<Diagnostic> warnings = new ArrayList<>();
     private boolean selecting;
+    private Diagnostic firstRejection;
 
     ReplaySession(
             Recording recording,
@@ -78,6 +79,9 @@ public final class ReplaySession {
             var match = matcher.match(request, sequence -> validate.accept(outcomes.get(sequence)));
             match.warning().ifPresent(warnings::add);
             return outcomes.get(match.recordedSequence());
+        } catch (Failure failure) {
+            if (firstRejection == null) firstRejection = failure.diagnostic();
+            throw failure;
         } finally {
             selecting = false;
         }
@@ -85,6 +89,11 @@ public final class ReplaySession {
 
     public List<Diagnostic> warnings() {
         return List.copyOf(warnings);
+    }
+
+    /** A framework may catch a rejected interaction and subsequently throw a different error. */
+    public Optional<Diagnostic> firstRejection() {
+        return Optional.ofNullable(firstRejection);
     }
 
     public List<Diagnostic> unconsumed() {

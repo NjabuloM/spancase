@@ -5,3 +5,4 @@
 # Local coordination file shared by SpanCase publishers.
 **/recordings/.spancase-publish.lock
 **/recordings/.stage-*/
+**/.spancase-baseline-*.tmp

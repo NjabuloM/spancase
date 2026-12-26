@@ -1,8 +1,10 @@
 package dev.spancase.core.recording;
 
+import dev.spancase.core.contract.ContractResult;
 import dev.spancase.core.event.EventJson;
 import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.Payload;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -19,9 +21,14 @@ public final class RecordingException extends RuntimeException {
         RECORDING_ID_COLLISION,
         PUBLICATION_LOCK_UNAVAILABLE,
         RECORDING_ATOMIC_MOVE_UNSUPPORTED,
+        BASELINE_MISSING,
+        BASELINE_INVALID,
+        BASELINE_CONTRACTS_UNVERIFIED,
+        BASELINE_CANDIDATE_INELIGIBLE,
+        BASELINE_ATOMIC_MOVE_UNSUPPORTED,
         RECORDING_IO_ERROR;
 
-        private String advice() {
+        public String advice() {
             return switch (this) {
                 case CAPTURE_POLICY_ERROR -> "Check the capture rules and safe labels.";
                 case RECORDING_INVALID ->
@@ -37,6 +44,14 @@ public final class RecordingException extends RuntimeException {
                         "Check exclusive lock support and directory permissions.";
                 case RECORDING_ATOMIC_MOVE_UNSUPPORTED ->
                         "Use a filesystem that supports atomic directory moves.";
+                case BASELINE_MISSING ->
+                        "Select a fixture or explicitly approve a sealed candidate.";
+                case BASELINE_INVALID -> "Check the baseline pointer and its target.";
+                case BASELINE_CONTRACTS_UNVERIFIED ->
+                        "Supply all required evidence and enable skipped contracts.";
+                case BASELINE_CANDIDATE_INELIGIBLE -> "Review the candidate contract violations.";
+                case BASELINE_ATOMIC_MOVE_UNSUPPORTED ->
+                        "Use a filesystem supporting atomic pointer installation and replacement.";
                 case RECORDING_IO_ERROR -> "Check filesystem access and available space.";
             };
         }
@@ -49,6 +64,10 @@ public final class RecordingException extends RuntimeException {
 
         RecordingException error(Code code) {
             return new RecordingException(code, this, null, null);
+        }
+
+        RecordingException rejected(Code code, List<ContractResult> results) {
+            return new RecordingException(code, this, null, null, results);
         }
 
         RecordingException unavailable(ExecutionEvent event) {
@@ -73,12 +92,22 @@ public final class RecordingException extends RuntimeException {
     private final Context context;
     private final ExecutionEvent.Kind kind;
     private final Payload.Availability availability;
+    private final List<ContractResult> results;
 
     private RecordingException(
             Code code,
             Context context,
             ExecutionEvent.Kind kind,
             Payload.Availability availability) {
+        this(code, context, kind, availability, List.of());
+    }
+
+    private RecordingException(
+            Code code,
+            Context context,
+            ExecutionEvent.Kind kind,
+            Payload.Availability availability,
+            List<ContractResult> results) {
         super(
                 code
                         + " scenario="
@@ -93,6 +122,11 @@ public final class RecordingException extends RuntimeException {
         this.context = context;
         this.kind = kind;
         this.availability = availability;
+        this.results = List.copyOf(results);
+    }
+
+    public List<ContractResult> contractResults() {
+        return results;
     }
 
     public Optional<ExecutionEvent.Kind> kind() {

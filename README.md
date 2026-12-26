@@ -42,6 +42,8 @@ Replay runs the Java orchestration and request matching again. Model decisions a
 
 The [customer lookup contracts](docs/behavioral-contracts.md#check-the-customer-lookup) require one approved lookup, validate its customer ID and limit the agent to two model calls. Apply the same Java rules to captured events, a recording or a replay. A check that needs redacted evidence returns `NOT_EVALUATED`. Other checks can still use the available fields.
 
+The [JUnit 5 example](docs/junit-scenarios.md) shows a different regression. The agent returns the correct customer and replay completes, yet JUnit fails because the agent used two model calls on a one-call budget. The guide also covers creating a candidate and explicitly promoting a reviewed baseline.
+
 ## Build
 
 Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the repository root. The first run downloads Maven 3.9.11 and build dependencies. The build targets Java 21 and needs no model credentials. Storage tests use temporary Git checkouts and child JVMs.
