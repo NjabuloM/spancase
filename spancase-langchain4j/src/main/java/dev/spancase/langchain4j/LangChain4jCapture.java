@@ -22,7 +22,8 @@ import java.util.*;
 import java.util.function.*;
 
 /** One sequential, synchronous execution. Create a new capture and decorators for each run. */
-public final class LangChain4jCapture {
+public final class LangChain4jCapture implements ScenarioRun {
+    private final ScenarioRun.Capture bindings;
     private final String scenarioId;
     private final String executionId;
     private final CapturePolicy policy;
@@ -46,6 +47,19 @@ public final class LangChain4jCapture {
     }
 
     public LangChain4jCapture(String scenarioId, String executionId, CapturePolicy policy) {
+        this(scenarioId, executionId, policy, null);
+    }
+
+    public LangChain4jCapture(ScenarioRun.Capture bindings) {
+        this(bindings.scenarioId(), bindings.executionId(), bindings.policy(), bindings);
+    }
+
+    private LangChain4jCapture(
+            String scenarioId,
+            String executionId,
+            CapturePolicy policy,
+            ScenarioRun.Capture bindings) {
+        this.bindings = bindings;
         this.scenarioId = Objects.requireNonNull(scenarioId);
         this.executionId = Objects.requireNonNull(executionId);
         this.policy = Objects.requireNonNull(policy);
@@ -54,6 +68,8 @@ public final class LangChain4jCapture {
 
     /** The operation supplier runs once at each boundary, including follow-up model turns. */
     public ChatModel model(ChatModel delegate, Provenance origin, Supplier<Operation> operation) {
+        if (bindings != null && origin != bindings.model())
+            throw new IllegalArgumentException("Unexpected model strategy");
         Objects.requireNonNull(delegate);
         Objects.requireNonNull(origin);
         Objects.requireNonNull(operation);
@@ -235,6 +251,8 @@ public final class LangChain4jCapture {
      */
     public ToolExecutor tool(
             ToolExecutor delegate, Provenance origin, Supplier<Operation> operation) {
+        if (bindings != null && origin != bindings.tool())
+            throw new IllegalArgumentException("Unexpected tool strategy");
         Objects.requireNonNull(delegate);
         Objects.requireNonNull(origin);
         Objects.requireNonNull(operation);
@@ -272,13 +290,26 @@ public final class LangChain4jCapture {
         return List.copyOf(events);
     }
 
-    /** Explicitly publish a completed execution, which can include handled failures. */
-    public Recording save(
-            Path root, String recordingId, Outcome outcome, RecordingStore.Storage storage) {
+    @Override
+    public List<ExecutionEvent> finish() {
+        requireComplete();
+        invocations.close();
+        state = State.PUBLISHED;
+        return events();
+    }
+
+    private void requireComplete() {
         checkThread();
         checkOpen();
         if (!pendingResults.isEmpty())
             throw new IllegalStateException("Tool results are still pending");
+    }
+
+    /** Explicitly publish a completed execution, which can include handled failures. */
+    public Recording save(
+            Path root, String recordingId, Outcome outcome, RecordingStore.Storage storage) {
+        if (bindings != null) throw new IllegalStateException("Managed scenarios own publication");
+        requireComplete();
         var recording =
                 new RecordingStore(root, scenarioId, policy)
                         .record(recordingId, executionId, outcome, events(), storage);

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.networknt.schema.OutputFormat;
 import com.networknt.schema.Schema;
@@ -26,6 +27,7 @@ final class ContractSchema {
     private static final JsonMapper JSON =
             JsonMapper.builder()
                     .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                    .enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED)
                     .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
                     .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .build();
@@ -37,6 +39,11 @@ final class ContractSchema {
 
     private final JsonPointer pointer;
     private final Schema schema;
+    private final String canonical;
+
+    String definition() {
+        return canonical;
+    }
 
     ContractSchema(String path, String definition) {
         try {
@@ -51,6 +58,7 @@ final class ContractSchema {
                                     .equals(node.get("$schema").textValue()))
                     || !META.validate(node, OutputFormat.BOOLEAN))
                 throw new IllegalArgumentException();
+            canonical = JSON.writeValueAsString(node);
             var registry =
                     SchemaRegistry.withDialect(
                             NumericKeyword.DIALECT,
