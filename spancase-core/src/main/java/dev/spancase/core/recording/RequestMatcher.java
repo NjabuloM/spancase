@@ -11,6 +11,7 @@ import dev.spancase.core.event.Invocation;
 import dev.spancase.core.event.Payload.Availability;
 import java.util.*;
 import java.util.function.LongConsumer;
+import java.util.function.Predicate;
 
 /**
  * One sequential execution against a validated recording. Feed opening events in the order they
@@ -86,6 +87,7 @@ public final class RequestMatcher {
     private static final class Group {
         final List<ExecutionEvent> attempts = new ArrayList<>();
         int next;
+        String liveParentId;
 
         String id() {
             return attempts.getFirst().invocation().id();
@@ -123,6 +125,26 @@ public final class RequestMatcher {
         return match(request, ignored -> {});
     }
 
+    // A live turn may have no counterpart. Only a tool under an unmatched turn must fail.
+    void bindLiveModel(ExecutionEvent request) {
+        if (!recording.scenarioId().equals(request.scenarioId())
+                || (executionId != null && !executionId.equals(request.executionId())))
+            throw new IllegalArgumentException("Scenario or execution changed");
+        var invocation = request.invocation();
+        if (invocation.parentId() != null)
+            throw new IllegalArgumentException("Expected a root model turn");
+        var group = requests.get(new Address(null, invocation));
+        var previous = bindings.get(invocation.id());
+        if (previous != null && previous != group)
+            throw new IllegalStateException("Live model binding changed");
+        executionId = request.executionId();
+        if (group == null) return;
+        if (group.liveParentId != null && !group.liveParentId.equals(invocation.id()))
+            throw new IllegalStateException("Duplicate live parent at one logical address");
+        group.liveParentId = invocation.id();
+        bindings.put(invocation.id(), group);
+    }
+
     Match match(ExecutionEvent request, LongConsumer beforeConsume) {
         if (request.kind() != MODEL_REQUEST && request.kind() != TOOL_CALL)
             throw new IllegalArgumentException("Expected MODEL_REQUEST or TOOL_CALL");
@@ -145,8 +167,13 @@ public final class RequestMatcher {
 
     /** Report skipped groups once and each outstanding retry of a partially matched group. */
     public List<Diagnostic> unconsumed() {
+        return unconsumed(kind -> true);
+    }
+
+    List<Diagnostic> unconsumed(Predicate<ExecutionEvent.Kind> selected) {
         var remaining = new ArrayList<Diagnostic>();
         for (var group : requests.values()) {
+            if (!selected.test(group.attempts.getFirst().kind())) continue;
             for (int i = group.next; i < group.attempts.size(); i++) {
                 var event = group.attempts.get(i);
                 remaining.add(
@@ -174,7 +201,9 @@ public final class RequestMatcher {
         var parent = bindings.get(invocation.parentId());
         if (invocation.parentId() != null && parent == null)
             throw failure(REPLAY_UNMATCHED_INTERACTION, null, incoming, "Parent has not matched");
-        if (incoming.kind() == TOOL_CALL && parent.next != parent.attempts.size())
+        if (incoming.kind() == TOOL_CALL
+                && parent.liveParentId == null
+                && parent.next != parent.attempts.size())
             throw failure(
                     REPLAY_UNMATCHED_ATTEMPT, null, incoming, "Parent retry group is incomplete");
         var address = new Address(parent == null ? null : parent.id(), invocation);

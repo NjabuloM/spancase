@@ -26,21 +26,57 @@ public final class SpanCaseExtension
         FAIL
     }
 
-    private record Plan(
+    private sealed interface Plan {
+        RecordingStore store();
+
+        Contracts contracts();
+
+        String describe(RequestMatcher.DriftPolicy drift);
+    }
+
+    private record Candidate(
             RecordingStore store,
             String fixture,
             Contracts contracts,
             Provenance model,
             Provenance tool,
-            Function<ScenarioRun.Capture, ? extends ScenarioRun> capture,
-            BiFunction<ReplaySession, String, ? extends ScenarioRun> replay) {
-        Plan {
-            Objects.requireNonNull(contracts).validateLabels(store.policy());
-            if (fixture != null) store.validateRecordingId(fixture);
+            Function<ScenarioRun.Capture, ? extends ScenarioRun> capture)
+            implements Plan {
+        @Override
+        public String describe(RequestMatcher.DriftPolicy drift) {
+            return "mode=RECORD fixture="
+                    + fixture
+                    + " model="
+                    + model
+                    + " tool="
+                    + tool
+                    + " Candidate only.";
         }
+    }
 
-        boolean recording() {
-            return capture != null;
+    private record Run(
+            RecordingStore store,
+            InteractionPlan interactions,
+            Contracts contracts,
+            Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter)
+            implements Plan {
+        @Override
+        public String describe(RequestMatcher.DriftPolicy drift) {
+            boolean recordedModel = interactions.model() == InteractionPlan.Model.RECORDED;
+            return "mode="
+                    + (recordedModel ? "REPLAY" : "LIVE")
+                    + " fixture="
+                    + interactions
+                            .fixture()
+                            .orElse(interactions.usesRecording() ? "baseline" : "none")
+                    + " model="
+                    + interactions.model()
+                    + " tool="
+                    + interactions.tool()
+                    + (recordedModel ? " drift=" + drift + " Recorded decisions only." : "")
+                    + (interactions.tool() == InteractionPlan.Tool.LIVE
+                            ? " Real tool execution enabled."
+                            : "");
         }
     }
 
@@ -76,6 +112,7 @@ public final class SpanCaseExtension
             SkipPolicy skips,
             RequestMatcher.DriftPolicy drift,
             Normalization normalization) {
+        Objects.requireNonNull(plan.contracts()).validateLabels(plan.store().policy());
         this.plan = plan;
         this.skips = Objects.requireNonNull(skips);
         this.drift = Objects.requireNonNull(drift);
@@ -92,15 +129,21 @@ public final class SpanCaseExtension
             Function<ScenarioRun.Capture, ? extends ScenarioRun> adapter) {
         if (Objects.requireNonNull(model) == RECORDED || Objects.requireNonNull(tool) == RECORDED)
             throw new IllegalArgumentException("Use replay for recorded interactions");
+        store.validateRecordingId(candidate);
         return new SpanCaseExtension(
-                new Plan(
-                        store,
-                        Objects.requireNonNull(candidate),
-                        contracts,
-                        model,
-                        tool,
-                        Objects.requireNonNull(adapter),
-                        null));
+                new Candidate(
+                        store, candidate, contracts, model, tool, Objects.requireNonNull(adapter)));
+    }
+
+    /** Run with independent strategies without creating or promoting a candidate. */
+    public static SpanCaseExtension run(
+            RecordingStore store,
+            InteractionPlan interactions,
+            Contracts contracts,
+            Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter) {
+        interactions.fixture().ifPresent(store::validateRecordingId);
+        return new SpanCaseExtension(
+                new Run(store, interactions, contracts, Objects.requireNonNull(adapter)));
     }
 
     public static SpanCaseExtension replay(
@@ -108,35 +151,34 @@ public final class SpanCaseExtension
             String fixture,
             Contracts contracts,
             BiFunction<ReplaySession, String, ? extends ScenarioRun> adapter) {
-        return new SpanCaseExtension(
-                new Plan(
-                        store,
-                        Objects.requireNonNull(fixture),
-                        contracts,
-                        RECORDED,
-                        RECORDED,
-                        null,
-                        Objects.requireNonNull(adapter)));
+        Objects.requireNonNull(adapter);
+        return run(
+                store,
+                InteractionPlan.fixture(
+                        fixture, InteractionPlan.Model.RECORDED, InteractionPlan.Tool.RECORDED),
+                contracts,
+                execution ->
+                        adapter.apply(execution.replay().orElseThrow(), execution.executionId()));
     }
 
     public static SpanCaseExtension replayBaseline(
             RecordingStore store,
             Contracts contracts,
             BiFunction<ReplaySession, String, ? extends ScenarioRun> adapter) {
-        return new SpanCaseExtension(
-                new Plan(
-                        store,
-                        null,
-                        contracts,
-                        RECORDED,
-                        RECORDED,
-                        null,
-                        Objects.requireNonNull(adapter)));
+        Objects.requireNonNull(adapter);
+        return run(
+                store,
+                InteractionPlan.baseline(
+                        InteractionPlan.Model.RECORDED, InteractionPlan.Tool.RECORDED),
+                contracts,
+                execution ->
+                        adapter.apply(execution.replay().orElseThrow(), execution.executionId()));
     }
 
     public SpanCaseExtension matching(
             RequestMatcher.DriftPolicy drift, Normalization normalization) {
-        if (plan.recording()) throw new IllegalStateException("Matching requires replay");
+        if (!(plan instanceof Run run) || !run.interactions().usesRecording())
+            throw new IllegalStateException("Matching requires replay");
         return new SpanCaseExtension(plan, skips, drift, normalization);
     }
 
@@ -160,44 +202,37 @@ public final class SpanCaseExtension
                 "spancase.setup",
                 "scenario="
                         + store.scenarioId()
-                        + " mode="
-                        + (plan.recording() ? "RECORD" : "REPLAY")
-                        + " fixture="
-                        + (plan.fixture() == null ? "baseline" : plan.fixture())
-                        + " model="
-                        + plan.model()
-                        + " tool="
-                        + plan.tool()
+                        + " "
+                        + plan.describe(drift)
                         + " capture="
                         + categories
                         + " disabled="
                         + disabled
-                        + (plan.recording()
-                                ? " Candidate only."
-                                : " drift=" + drift + " Recorded decisions only.")
                         + " Sequential, non-streaming. Withheld responses, arguments, results or failures prevent offline substitution."
                         + " Incomplete model requests can prevent drift checks.");
         try {
             String id = UUID.randomUUID().toString();
             ReplaySession session = null;
             ScenarioRun run;
-            if (plan.recording()) {
+            if (plan instanceof Candidate candidate) {
                 run =
-                        plan.capture()
+                        candidate
+                                .capture()
                                 .apply(
                                         new ScenarioRun.Capture(
                                                 store.scenarioId(),
                                                 id,
                                                 store.policy(),
-                                                plan.model(),
-                                                plan.tool()));
+                                                candidate.model(),
+                                                candidate.tool()));
             } else {
-                session =
-                        plan.fixture() == null
-                                ? store.replayBaseline(drift, normalization)
-                                : store.replay(plan.fixture(), drift, normalization);
-                context.publishReportEntry("spancase.recording", session.recording().recordingId());
-                run = plan.replay().apply(session, id);
+                var selected = (Run) plan;
+                var execution = selected.interactions().open(store, id, drift, normalization);
+                session = execution.replay().orElse(null);
+                if (session != null)
+                    context.publishReportEntry(
+                            "spancase.recording", session.recording().recordingId());
+                run = selected.adapter().apply(execution);
             }
             context.getStore(namespace)
                     .put(
@@ -261,29 +296,33 @@ public final class SpanCaseExtension
         List<ContractResult> results;
         try {
             var events = active.output().appendTo(active.run().finish());
-            if (plan.recording()) {
+            if (plan instanceof Candidate candidate) {
                 var saved =
                         plan.store()
                                 .record(
-                                        plan.fixture(),
+                                        candidate.fixture(),
                                         active.executionId(),
                                         ExecutionEvent.Outcome.SUCCEEDED,
                                         events,
                                         RecordingStore.Storage.INLINE);
                 events = saved.events();
             } else {
-                var session = active.session();
-                if (session.firstRejection().isPresent()) throw new IllegalStateException();
-                session.verifyComplete();
+                var interactions = ((Run) plan).interactions();
                 for (var event : events) {
                     if (!active.executionId().equals(event.executionId())
                             || !plan.store().scenarioId().equals(event.scenarioId()))
-                        throw new IllegalStateException("Expected observations from this replay");
+                        throw new IllegalStateException("Expected observations from this run");
+                    interactions.validateSource(event);
                 }
-                for (var warning : session.warnings())
-                    context.publishReportEntry(
-                            "spancase.warning",
-                            warning.code() + " sequence=" + warning.recordedSequence());
+                var session = active.session();
+                if (session != null) {
+                    if (session.firstRejection().isPresent()) throw new IllegalStateException();
+                    session.verifyComplete();
+                    for (var warning : session.warnings())
+                        context.publishReportEntry(
+                                "spancase.warning",
+                                warning.code() + " sequence=" + warning.recordedSequence());
+                }
             }
             results = plan.contracts().evaluate(events);
         } catch (Throwable error) {

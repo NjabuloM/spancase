@@ -211,15 +211,17 @@ As a Java test author, I want a JUnit extension for scenario setup and reporting
 
 ### SPAN-14 — Configure independent model and tool strategies
 
+**Status: Complete.** See the [strategy guide and eight-combination example](docs/interaction-strategies.md).
+
 As a test author, I want model and tool strategies configured independently so that live-model tests can use controlled tools.
 
 **Depends on:** SPAN-9, SPAN-13
 
 **Acceptance criteria**
 
-- Support LIVE and RECORDED model strategies and LIVE, RECORDED, STUBBED and DENY tool strategies.
-- Require explicit configuration for real tool execution.
-- Verify strategy combinations and failures are reported before unsafe fallback can occur.
+- [x] Support LIVE and RECORDED model strategies and LIVE, RECORDED, STUBBED and DENY tool strategies.
+- [x] Require explicit configuration for real tool execution.
+- [x] Verify strategy combinations and failures are reported before unsafe fallback can occur.
 
 ### SPAN-15 — Verify live executions against contracts
 

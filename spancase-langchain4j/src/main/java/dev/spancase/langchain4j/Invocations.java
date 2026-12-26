@@ -2,6 +2,8 @@ package dev.spancase.langchain4j;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.spancase.core.event.Invocation;
+import dev.spancase.core.event.Payload;
+import dev.spancase.core.recording.StrategyException;
 import java.util.*;
 
 /** Execution-local identity. Framework call IDs are valid only within one model response. */
@@ -70,7 +72,15 @@ final class Invocations {
         return start(operation, new RetryTarget(null, tool.name(), null), tool);
     }
 
-    Invocation replayTool(Operation operation, ToolExecutionRequest tool) {
+    Invocation replayTool(Operation operation, ToolExecutionRequest tool, boolean liveModel) {
+        if (liveModel) {
+            // Use capture's per-response ownership and retry checks. Compare the caller's
+            // arguments separately in the matcher's pre-consumption callback.
+            var proposal = tools.get(tool.id());
+            if (proposal == null || ambiguous.contains(tool.id()))
+                throw new StrategyException(StrategyException.Code.REPLAY_TOOL_ID_UNRESOLVED);
+            return startTool(operation, proposal);
+        }
         if (parent == null) throw new IllegalStateException("REPLAY_TOOL_ID_UNRESOLVED");
         // The replay matcher checks the address, name and canonical arguments. Runtime IDs
         // and the original JSON spelling do not select an outcome.
@@ -79,6 +89,16 @@ final class Invocations {
         if (owner != null && !owner.equals(invocation.id()))
             throw new IllegalStateException("REPLAY_TOOL_ID_UNRESOLVED");
         return invocation;
+    }
+
+    // Live call IDs correlate within this response only. The fixture may have entirely different
+    // IDs. Compare parsed JSON so key order and decimal spelling do not change the proposal.
+    void validateLiveProposal(ToolExecutionRequest request, Payload arguments) {
+        var proposal = tools.get(request.id());
+        if (!Objects.equals(proposal.name(), request.name())
+                || !(arguments instanceof Payload.ObjectValue)
+                || !arguments.equals(ChatPayloads.arguments(proposal)))
+            throw new StrategyException(StrategyException.Code.REPLAY_TOOL_ID_UNRESOLVED);
     }
 
     private Invocation start(Operation operation, RetryTarget target, ToolExecutionRequest tool) {

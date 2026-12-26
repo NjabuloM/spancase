@@ -17,6 +17,8 @@ import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.Invocation;
 import dev.spancase.core.event.Payload;
 import dev.spancase.core.recording.*;
+import dev.spancase.core.recording.InteractionPlan.Model;
+import dev.spancase.core.recording.InteractionPlan.Tool;
 import dev.spancase.langchain4j.*;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -123,6 +125,47 @@ class SpanCaseExtensionTest {
         void replay(LangChain4jReplay replay) {
             assertEquals("Customer 42", lookup(replay));
             assertEquals(6, replay.events().size());
+        }
+    }
+
+    static class ConfiguredLookup extends Example {
+        @Test
+        void lookup(LangChain4jScenario run, ScenarioOutput output) {
+            var answer =
+                    customer(
+                            run.model(SpanCaseExtensionTest::turn),
+                            run.tool(() -> LOOKUP),
+                            "private prompt");
+            assertEquals("Customer 42", answer);
+            output.submit(new Payload.Scalar(answer));
+        }
+    }
+
+    static class CaughtDenial extends Example {
+        @Test
+        void reject(LangChain4jScenario run) {
+            assertThrows(
+                    StrategyException.class,
+                    () ->
+                            customer(
+                                    run.model(SpanCaseExtensionTest::turn),
+                                    run.tool(() -> LOOKUP),
+                                    "private prompt"));
+        }
+    }
+
+    static class AlteredLookup extends Example {
+        @Test
+        void reject(LangChain4jScenario run) {
+            var request =
+                    run.model(SpanCaseExtensionTest::turn)
+                            .chat(UserMessage.from("private prompt"))
+                            .aiMessage()
+                            .toolExecutionRequests()
+                            .getFirst();
+            run.tool(() -> LOOKUP)
+                    .execute(
+                            request.toBuilder().arguments("{\"customerId\":\"43\"}").build(), null);
         }
     }
 
@@ -462,6 +505,92 @@ class SpanCaseExtensionTest {
         assertTrue(reports.getFirst().contains("non-streaming"));
         assertTrue(reports.toString().contains("spancase.recording=first"));
         assertTrue(reports.toString().contains("turns PASSED"));
+    }
+
+    @Test
+    void liveModelUsesRecordedToolsAndChecksCurrentOutputWithoutPublishing() {
+        launch(RecordLookup.class, record(), false);
+        var rules =
+                of(
+                        output("answer", "{\"const\":\"Customer 42\"}"),
+                        require("lookup", tool("lookup_customer")));
+        var plan = InteractionPlan.fixture("first", Model.LIVE, Tool.RECORDED);
+        var extension =
+                SpanCaseExtension.run(
+                        store,
+                        plan,
+                        rules,
+                        execution ->
+                                LangChain4jScenario.builder(execution)
+                                        .liveModel(new Script())
+                                        .build());
+        launch(ConfiguredLookup.class, extension, false);
+        assertTrue(reports.getFirst().contains("model=LIVE tool=RECORDED"));
+        assertTrue(reports.toString().contains("spancase.recording=first"));
+        assertTrue(reports.toString().contains("answer PASSED"));
+        assertFalse(Files.exists(root.resolve("lookup/baseline.json")));
+        var mismatch = launch(AlteredLookup.class, extension, true);
+        assertTrue(mismatch.getMessage().contains("REPLAY_TOOL_MISMATCH"));
+        assertFalse(mismatch.getMessage().contains("43"));
+    }
+
+    @Test
+    void setupRejectsMissingFixturesAndWrongDelegatesWithSafeGuidance() {
+        var missing =
+                SpanCaseExtension.run(
+                        store,
+                        InteractionPlan.fixture("absent", Model.RECORDED, Tool.LIVE),
+                        of(),
+                        execution -> fail("adapter should not be constructed"));
+        assertTrue(
+                launch(ConfiguredLookup.class, missing, true)
+                        .getMessage()
+                        .contains("RECORDING_INCOMPLETE"));
+        assertTrue(reports.getFirst().contains("Real tool execution enabled"));
+        var wrong =
+                SpanCaseExtension.run(
+                        store,
+                        InteractionPlan.live(),
+                        of(),
+                        execution ->
+                                LangChain4jScenario.builder(execution)
+                                        .liveModel(new Script())
+                                        .liveTool((request, memory) -> fail("private delegate"))
+                                        .build());
+        assertTrue(
+                launch(ConfiguredLookup.class, wrong, true)
+                        .getMessage()
+                        .contains("TOOL_BINDING_MISMATCH"));
+        assertFalse(Files.exists(root.resolve("lookup")));
+    }
+
+    @Test
+    void liveRunsDefaultToStubsAndCaughtDenialStillFails() {
+        var stubbed =
+                SpanCaseExtension.run(
+                        store,
+                        InteractionPlan.live(),
+                        of(noToolErrors("safe")),
+                        execution ->
+                                LangChain4jScenario.builder(execution)
+                                        .liveModel(new Script())
+                                        .stubbedTool((request, memory) -> "Customer 42")
+                                        .build());
+        launch(ConfiguredLookup.class, stubbed, false);
+        assertTrue(reports.getFirst().contains("fixture=none model=LIVE tool=STUBBED"));
+        var denied =
+                SpanCaseExtension.run(
+                        store,
+                        InteractionPlan.live(Tool.DENY),
+                        of(),
+                        execution ->
+                                LangChain4jScenario.builder(execution)
+                                        .liveModel(new Script())
+                                        .build());
+        var failure = launch(CaughtDenial.class, denied, true);
+        assertTrue(failure.getMessage().contains("TOOL_EXECUTION_DENIED"));
+        assertTrue(reports.getFirst().contains("tool=DENY"));
+        assertFalse(Files.exists(root.resolve("lookup")));
     }
 
     @Test

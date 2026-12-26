@@ -1,5 +1,7 @@
 # JUnit 5 scenarios
 
+Use `record` for a new candidate and `replay` or `replayBaseline` for offline tests. Use [`SpanCaseExtension.run`](interaction-strategies.md) to select model and tool strategies independently.
+
 ## Run the budget example
 
 From the repository root with JDK 21, run the [customer lookup test](../spancase-junit-jupiter/src/test/java/dev/spancase/junit/jupiter/SpanCaseExtensionTest.java) with synthetic data and no provider credentials.
