@@ -6,7 +6,7 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.output.FinishReason;
 import dev.spancase.core.event.*;
 import dev.spancase.core.event.Payload.*;
-import dev.spancase.core.recording.Recording;
+import dev.spancase.core.recording.ReplaySession;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -17,9 +17,10 @@ final class ReplayPayloads {
     private final Map<Long, Supplier<RuntimeException>> failures = new HashMap<>();
     private final Set<Long> readFailures = new HashSet<>();
 
-    ReplayPayloads(Recording recording) {
+    ReplayPayloads(ReplaySession session) {
         var pending = new HashMap<String, List<ToolExecutionRequest>>();
-        for (var event : recording.events()) {
+        for (var event : session.recording().events()) {
+            if (!session.plan().replays(event.kind())) continue;
             var id = event.invocation();
             var payload = event.payload();
             long sequence = event.sequence();
@@ -36,7 +37,8 @@ final class ReplayPayloads {
                         if (!(payload instanceof ObjectValue)) throw invalid();
                         // Correlate each logical call once. Retries use the same parent and
                         // address.
-                        if (id.attempt() == 0) {
+                        if (session.plan().replays(ExecutionEvent.Kind.MODEL_RESPONSE)
+                                && id.attempt() == 0) {
                             var calls = pending.get(id.parentId());
                             String name = ((ExecutionEvent.Tool) event.target()).name();
                             String arguments = EventJson.writeValue(payload);

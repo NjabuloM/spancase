@@ -168,9 +168,13 @@ public final class RecordingStore {
         return selectBaseline().pointer();
     }
 
+    Recording baselineRecording() {
+        return selectBaseline().recording();
+    }
+
     public ReplaySession replayBaseline(
             RequestMatcher.DriftPolicy drift, Normalization normalization) {
-        return new ReplaySession(selectBaseline().recording(), policy, drift, normalization);
+        return new ReplaySession(baselineRecording(), policy, drift, normalization);
     }
 
     /** Open a fresh matcher for one incoming execution. Model drift warns by default. */

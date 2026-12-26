@@ -44,6 +44,10 @@ The [customer lookup contracts](docs/behavioral-contracts.md#check-the-customer-
 
 The [JUnit 5 example](docs/junit-scenarios.md) shows a different regression. The agent returns the correct customer and replay completes, yet JUnit fails because the agent used two model calls on a one-call budget. The guide also covers creating a candidate and explicitly promoting a reviewed baseline.
 
+## Choose model and tool strategies
+
+Use a live model with recorded lookups, replay model decisions with a stub, or deny tool execution entirely. The [strategy guide](docs/interaction-strategies.md) covers all eight combinations and includes a credential-free test command. Real tools require an explicit live strategy and executor.
+
 ## Build
 
 Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the repository root. The first run downloads Maven 3.9.11 and build dependencies. The build targets Java 21 and needs no model credentials. Storage tests use temporary Git checkouts and child JVMs.
@@ -64,7 +68,7 @@ The [parent POM](pom.xml) manages versions for the `dev.spancase` modules. Each 
 | Module | Responsibility |
 |---|---|
 | [spancase-core](spancase-core/pom.xml) | Framework-neutral event, recording, replay and contract APIs |
-| [spancase-langchain4j](spancase-langchain4j/pom.xml) | LangChain4j model and tool capture and replay |
+| [spancase-langchain4j](spancase-langchain4j/pom.xml) | LangChain4j capture, replay and independent model and tool strategies |
 | [spancase-junit-jupiter](spancase-junit-jupiter/pom.xml) | JUnit 5 scenario lifecycle and reporting |
 
 Keep framework types out of core. Maven Enforcer checks direct and transitive dependencies for integration modules, LangChain4j, Spring, OpenTelemetry and JUnit. Core allows JUnit 5 only in test scope and bans the legacy `junit:junit` dependency in all scopes.

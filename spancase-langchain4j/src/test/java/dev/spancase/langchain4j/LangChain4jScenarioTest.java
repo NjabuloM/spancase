@@ -1,0 +1,334 @@
+package dev.spancase.langchain4j;
+
+import static dev.spancase.core.recording.CapturePolicy.Category.*;
+import static dev.spancase.core.recording.StrategyException.Code.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.langchain4j.agent.tool.ToolExecutionRequest;
+import dev.langchain4j.data.message.*;
+import dev.langchain4j.invocation.InvocationContext;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.service.tool.*;
+import dev.spancase.core.contract.Contracts;
+import dev.spancase.core.event.ExecutionEvent;
+import dev.spancase.core.event.ExecutionEvent.Provenance;
+import dev.spancase.core.recording.*;
+import dev.spancase.core.recording.InteractionPlan.Model;
+import dev.spancase.core.recording.InteractionPlan.Tool;
+import java.nio.file.*;
+import java.util.*;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.*;
+
+class LangChain4jScenarioTest {
+    private static final Operation TURN = Operation.keyed("turn", "lookup");
+    private static final Operation FIND = Operation.once("find");
+    private static final UserMessage QUESTION = UserMessage.from("Find customer");
+    private static final ToolExecutionRequest REQUEST =
+            ToolExecutionRequest.builder()
+                    .id("fixture-id")
+                    .name("lookup")
+                    .arguments("{\"id\":42}")
+                    .build();
+    private static final CapturePolicy FULL = policy(EnumSet.allOf(CapturePolicy.Category.class));
+    @TempDir Path root;
+    private int liveModels;
+    private int liveTools;
+    private int stubs;
+
+    private static CapturePolicy policy(Set<CapturePolicy.Category> categories) {
+        return new CapturePolicy(
+                categories,
+                Set.of(
+                        "messages",
+                        "role",
+                        "content",
+                        "message",
+                        "toolCalls",
+                        "arguments",
+                        "name",
+                        "callId",
+                        "id",
+                        "failureType",
+                        "failureStage"),
+                Map.of(),
+                Set.of(),
+                Map.of());
+    }
+
+    private RecordingStore store() {
+        return new RecordingStore(root, "lookup", FULL);
+    }
+
+    private static ChatModel reply(ToolExecutionRequest call, Runnable invoked) {
+        return new ChatModel() {
+            @Override
+            public ChatResponse doChat(ChatRequest request) {
+                invoked.run();
+                return ChatResponse.builder().aiMessage(AiMessage.from(call)).build();
+            }
+        };
+    }
+
+    private ChatModel liveModel() {
+        return reply(REQUEST.toBuilder().id("live-id").build(), () -> liveModels++);
+    }
+
+    private void record(CapturePolicy policy, boolean retry) {
+        var capture = new LangChain4jCapture("lookup", "original", policy);
+        capture.model(reply(REQUEST, () -> {}), Provenance.STUBBED, () -> TURN).chat(QUESTION);
+        if (retry) {
+            var failed =
+                    capture.tool(
+                            (request, memory) -> {
+                                throw new IllegalStateException("private");
+                            },
+                            Provenance.STUBBED,
+                            () -> FIND);
+            assertThrows(IllegalStateException.class, () -> failed.execute(REQUEST, null));
+        }
+        capture.tool(
+                        (request, memory) -> "fixture answer",
+                        Provenance.STUBBED,
+                        () -> retry ? FIND.retry() : FIND)
+                .execute(REQUEST, null);
+        capture.save(root, "one", ExecutionEvent.Outcome.SUCCEEDED, RecordingStore.Storage.INLINE);
+    }
+
+    private static ToolExecutionRequest ask(LangChain4jScenario scenario) {
+        return scenario.model(() -> TURN)
+                .chat(QUESTION)
+                .aiMessage()
+                .toolExecutionRequests()
+                .getFirst();
+    }
+
+    static Stream<Arguments> combinations() {
+        return Arrays.stream(Model.values())
+                .flatMap(
+                        model ->
+                                Arrays.stream(Tool.values())
+                                        .map(tool -> Arguments.of(model, tool)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("combinations")
+    void dispatchesOnlyToExplicitlySelectedBoundaries(Model model, Tool tool) {
+        InteractionPlan plan;
+        if (model == Model.RECORDED || tool == Tool.RECORDED) {
+            record(FULL, false);
+            plan = InteractionPlan.fixture("one", model, tool);
+        } else plan = InteractionPlan.live(tool);
+
+        var builder = LangChain4jScenario.builder(plan.open(store(), "current"));
+        if (model == Model.LIVE) builder.liveModel(liveModel());
+        if (tool == Tool.LIVE)
+            builder.liveTool(
+                    (request, memory) -> {
+                        liveTools++;
+                        return "live";
+                    });
+        if (tool == Tool.STUBBED)
+            builder.stubbedTool(
+                    (request, memory) -> {
+                        stubs++;
+                        return "stub";
+                    });
+        var scenario = builder.build();
+        var request = ask(scenario);
+        assertEquals(model == Model.LIVE ? "live-id" : "fixture-id", request.id());
+        var executor = scenario.tool(() -> FIND);
+        if (tool == Tool.DENY) {
+            var denied =
+                    assertThrows(StrategyException.class, () -> executor.execute(request, null));
+            assertEquals(TOOL_EXECUTION_DENIED, denied.code());
+            assertFalse(denied.getMessage().contains("42"));
+            assertThrows(StrategyException.class, () -> executor.executeWithContext(request, null));
+            assertThrows(StrategyException.class, () -> ask(scenario));
+            assertThrows(StrategyException.class, scenario::finish);
+            assertEquals(2, scenario.events().size());
+        } else {
+            var expected =
+                    switch (tool) {
+                        case LIVE -> "live";
+                        case STUBBED -> "stub";
+                        case RECORDED -> "fixture answer";
+                        case DENY -> throw new AssertionError();
+                    };
+            assertEquals(expected, executor.executeWithContext(request, null).resultText());
+            var events = scenario.finish();
+            assertEquals(
+                    List.of(0L, 1L, 2L, 3L),
+                    events.stream().map(ExecutionEvent::sequence).toList());
+            assertEquals(
+                    events.getFirst().invocation().id(), events.getLast().invocation().parentId());
+            for (var event : events) {
+                assertEquals("current", event.executionId());
+                assertEquals(
+                        event.sequence() < 2 ? model.name() : tool.name(),
+                        event.provenance().name());
+            }
+            assertThrows(IllegalStateException.class, () -> ask(scenario));
+        }
+        assertEquals(model == Model.LIVE ? 1 : 0, liveModels);
+        assertEquals(tool == Tool.LIVE ? 1 : 0, liveTools);
+        assertEquals(tool == Tool.STUBBED ? 1 : 0, stubs);
+    }
+
+    @Test
+    void configurationErrorsFailBeforeAnyDelegateRuns() {
+        assertEquals(Tool.STUBBED, InteractionPlan.live().tool());
+        assertThrows(IllegalArgumentException.class, () -> InteractionPlan.live(Tool.RECORDED));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> InteractionPlan.baseline(Model.LIVE, Tool.STUBBED));
+        var builder = LangChain4jScenario.builder(InteractionPlan.live().open(store(), "current"));
+        assertEquals(
+                MODEL_BINDING_MISMATCH,
+                assertThrows(StrategyException.class, builder::build).code());
+        builder.liveModel(liveModel());
+        assertEquals(
+                TOOL_BINDING_MISMATCH,
+                assertThrows(StrategyException.class, builder::build).code());
+        ToolExecutor real =
+                (request, memory) -> {
+                    liveTools++;
+                    return "live";
+                };
+        assertThrows(StrategyException.class, () -> builder.liveTool(real));
+        assertThrows(
+                StrategyException.class,
+                () ->
+                        LangChain4jScenario.builder(
+                                        InteractionPlan.live(Tool.DENY).open(store(), "run"))
+                                .liveTool(real));
+        record(FULL, false);
+        var replay =
+                LangChain4jScenario.builder(
+                        InteractionPlan.fixture("one", Model.RECORDED, Tool.RECORDED)
+                                .open(store(), "run"));
+        assertThrows(StrategyException.class, () -> replay.liveModel(liveModel()));
+        assertThrows(StrategyException.class, () -> replay.liveTool(real));
+        assertEquals(0, liveModels);
+        assertEquals(0, liveTools);
+    }
+
+    @Test
+    void recordedToolsNeedNoRecordedModelPayloadsOrMatchingProviderAttempts() {
+        record(policy(Set.of(TOOL_ARGUMENTS, TOOL_RESULT, FAILURE)), true);
+        store().update("one", Contracts.of());
+        var execution =
+                InteractionPlan.baseline(Model.LIVE, Tool.RECORDED)
+                        .open(
+                                store(),
+                                "current",
+                                RequestMatcher.DriftPolicy.FAIL,
+                                Normalization.NONE);
+        var scenario = LangChain4jScenario.builder(execution).liveModel(liveModel()).build();
+        scenario.model(() -> Operation.keyed("turn", "extra")).chat(QUESTION);
+        var request = ask(scenario);
+        assertThrows(
+                IllegalStateException.class,
+                () -> scenario.tool(() -> FIND).execute(request, null));
+        assertEquals("fixture answer", scenario.tool(FIND::retry).execute(request, null));
+        assertEquals(8, scenario.finish().size());
+        assertTrue(scenario.warnings().isEmpty());
+        assertEquals(2, liveModels);
+    }
+
+    @Test
+    void recordedModelNeedsNoRecordedToolResultAndWaitsForStubOutput() {
+        record(policy(Set.of(MODEL_REQUEST, MODEL_RESPONSE, TOOL_ARGUMENTS)), false);
+        var plan = InteractionPlan.fixture("one", Model.RECORDED, Tool.STUBBED);
+        var scenario =
+                LangChain4jScenario.builder(plan.open(store(), "current"))
+                        .stubbedTool(
+                                new ToolExecutor() {
+                                    @Override
+                                    public String execute(
+                                            ToolExecutionRequest request, Object memory) {
+                                        return fail();
+                                    }
+
+                                    @Override
+                                    public ToolExecutionResult executeWithContext(
+                                            ToolExecutionRequest request,
+                                            InvocationContext context) {
+                                        return ToolExecutionResult.builder()
+                                                .resultTextSupplier(() -> "later")
+                                                .build();
+                                    }
+                                })
+                        .build();
+        var result = scenario.tool(() -> FIND).executeWithContext(ask(scenario), null);
+        assertThrows(IllegalStateException.class, scenario::finish);
+        assertEquals("later", result.resultText());
+        assertEquals(4, scenario.finish().size());
+    }
+
+    @Test
+    void preflightRejectsMissingRetryEvidenceBeforeLiveCalls() {
+        record(policy(Set.of(TOOL_ARGUMENTS, TOOL_RESULT)), true);
+        var plan = InteractionPlan.fixture("one", Model.LIVE, Tool.RECORDED);
+        var failure =
+                assertThrows(
+                        RecordingException.class,
+                        () ->
+                                LangChain4jScenario.builder(plan.open(store(), "current"))
+                                        .liveModel(liveModel())
+                                        .build());
+        assertEquals(RecordingException.Code.RECORDING_PAYLOAD_UNAVAILABLE, failure.code());
+        assertEquals(4, failure.eventNumber());
+        assertEquals(0, liveModels);
+    }
+
+    @Test
+    void wrongLiveParentCannotConsumeARecordedToolBySequence() {
+        record(FULL, false);
+        var execution =
+                InteractionPlan.fixture("one", Model.LIVE, Tool.RECORDED).open(store(), "current");
+        var scenario = LangChain4jScenario.builder(execution).liveModel(liveModel()).build();
+        var message = scenario.model(() -> Operation.keyed("turn", "other")).chat(QUESTION);
+        var request = message.aiMessage().toolExecutionRequests().getFirst();
+        var failure =
+                assertThrows(
+                        RequestMatcher.Failure.class,
+                        () -> scenario.tool(() -> FIND).execute(request, null));
+        assertEquals(RequestMatcher.Code.REPLAY_UNMATCHED_INTERACTION, failure.code());
+        assertEquals(1, execution.replay().orElseThrow().unconsumed().size());
+        assertThrows(IllegalStateException.class, () -> ask(scenario));
+        assertEquals(1, liveModels);
+    }
+
+    @Test
+    void liveToolWillNotExecuteAnAlteredRecordedRequest() {
+        record(FULL, false);
+        var execution =
+                InteractionPlan.fixture("one", Model.RECORDED, Tool.LIVE).open(store(), "current");
+        var scenario =
+                LangChain4jScenario.builder(execution)
+                        .liveTool(
+                                (request, memory) -> {
+                                    liveTools++;
+                                    return "live";
+                                })
+                        .build();
+        var request = ask(scenario);
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        scenario.tool(() -> FIND)
+                                .execute(
+                                        request.toBuilder().arguments("{\"id\":43}").build(),
+                                        null));
+        assertThrows(
+                IllegalStateException.class,
+                () -> scenario.tool(() -> FIND).execute(request, null));
+        assertEquals(0, liveTools);
+    }
+}

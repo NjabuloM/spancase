@@ -13,6 +13,7 @@ public final class ReplaySession {
     private final Recording recording;
     private final CapturePolicy policy;
     private final RequestMatcher matcher;
+    private final InteractionPlan plan;
     private final Map<Long, ExecutionEvent> outcomes = new HashMap<>();
     private final List<Diagnostic> warnings = new ArrayList<>();
     private boolean selecting;
@@ -23,14 +24,34 @@ public final class ReplaySession {
             CapturePolicy policy,
             DriftPolicy drift,
             Normalization normalization) {
+        this(
+                recording,
+                policy,
+                drift,
+                normalization,
+                InteractionPlan.fixture(
+                        recording.recordingId(),
+                        InteractionPlan.Model.RECORDED,
+                        InteractionPlan.Tool.RECORDED));
+    }
+
+    ReplaySession(
+            Recording recording,
+            CapturePolicy policy,
+            DriftPolicy drift,
+            Normalization normalization,
+            InteractionPlan plan) {
+        this.plan = plan;
         this.recording = recording;
         this.policy = policy;
-        recording.requirePayloads(
-                Set.of(MODEL_RESPONSE, MODEL_ERROR, TOOL_CALL, TOOL_RESULT, TOOL_ERROR));
+        var required = EnumSet.of(MODEL_RESPONSE, MODEL_ERROR, TOOL_CALL, TOOL_RESULT, TOOL_ERROR);
+        required.removeIf(kind -> !plan.replays(kind));
+        recording.requirePayloads(required);
         matcher = new RequestMatcher(recording, policy, drift, normalization);
         // Invocation includes the attempt number. Sibling tool outcomes can be interleaved.
         var openings = new HashMap<Invocation, Long>();
         for (var event : recording.events()) {
+            if (!plan.replays(event.kind())) continue;
             switch (event.kind()) {
                 case MODEL_REQUEST, TOOL_CALL -> {
                     if (drift == DriftPolicy.FAIL
@@ -66,6 +87,22 @@ public final class ReplaySession {
         return policy;
     }
 
+    public InteractionPlan plan() {
+        return plan;
+    }
+
+    /**
+     * Bind an observed live parent by logical address without replaying its attempts or payload.
+     */
+    public void bindLiveModel(ExecutionEvent request) {
+        if (selecting
+                || plan.replays(MODEL_REQUEST)
+                || request.kind() != MODEL_REQUEST
+                || request.provenance() != ExecutionEvent.Provenance.LIVE)
+            throw new IllegalStateException("Expected a live model request for recorded tools");
+        matcher.bindLiveModel(request);
+    }
+
     /** Select one outcome, including a recorded error. A failed match consumes nothing. */
     public ExecutionEvent next(ExecutionEvent request) {
         return next(request, ignored -> {});
@@ -73,6 +110,8 @@ public final class ReplaySession {
 
     /** An adapter can reject a locally incompatible outcome before the attempt is consumed. */
     public ExecutionEvent next(ExecutionEvent request, Consumer<ExecutionEvent> validate) {
+        if (!plan.replays(request.kind()))
+            throw new IllegalStateException("This boundary is not configured for replay");
         if (selecting) throw new IllegalStateException("Replay selection is already in progress");
         selecting = true;
         try {
@@ -97,7 +136,7 @@ public final class ReplaySession {
     }
 
     public List<Diagnostic> unconsumed() {
-        return matcher.unconsumed();
+        return matcher.unconsumed(plan::replays);
     }
 
     public void verifyComplete() {

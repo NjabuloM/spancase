@@ -3,6 +3,7 @@ package dev.spancase.junit.jupiter;
 import dev.spancase.core.contract.ContractResult;
 import dev.spancase.core.recording.RecordingException;
 import dev.spancase.core.recording.RequestMatcher;
+import dev.spancase.core.recording.StrategyException;
 import java.util.List;
 import org.opentest4j.TestAbortedException;
 
@@ -52,6 +53,9 @@ public final class ScenarioFailure extends AssertionError {
             throw new TestAbortedException("Scenario aborted");
         if (error instanceof RequestMatcher.Failure failure)
             return mismatch(scenario, failure.diagnostic());
+        if (error instanceof StrategyException failure)
+            return new ScenarioFailure(
+                    "scenario=" + scenario + " " + failure.getMessage(), List.of());
         if (error instanceof RecordingException failure) {
             return new ScenarioFailure(
                     failure.code()

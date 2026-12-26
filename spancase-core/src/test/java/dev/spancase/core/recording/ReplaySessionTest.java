@@ -90,6 +90,79 @@ class ReplaySessionTest {
     }
 
     @Test
+    void customAdapterEvidenceMustRespectTheSelectedBoundaries() {
+        var model = retries(-1).getFirst();
+        var tool = retries(-1).getLast();
+        var offline =
+                InteractionPlan.baseline(
+                        InteractionPlan.Model.RECORDED, InteractionPlan.Tool.RECORDED);
+        assertEquals(
+                StrategyException.Code.MODEL_BINDING_MISMATCH,
+                assertThrows(StrategyException.class, () -> offline.validateSource(model)).code());
+        assertEquals(
+                StrategyException.Code.TOOL_BINDING_MISMATCH,
+                assertThrows(
+                                StrategyException.class,
+                                () -> InteractionPlan.live().validateSource(tool))
+                        .code());
+        assertEquals(
+                StrategyException.Code.TOOL_EXECUTION_DENIED,
+                assertThrows(
+                                StrategyException.class,
+                                () ->
+                                        InteractionPlan.live(InteractionPlan.Tool.DENY)
+                                                .validateSource(tool))
+                        .code());
+    }
+
+    @Test
+    void liveParentBindsByAddressWithoutRequiringRecordedModelRetries() {
+        var store = store(root);
+        var events = retries(1);
+        store.record("example", "run", SUCCEEDED, events, RecordingStore.Storage.INLINE);
+        var plan =
+                InteractionPlan.fixture(
+                        "example", InteractionPlan.Model.LIVE, InteractionPlan.Tool.RECORDED);
+        var session = plan.open(store, "run").replay().orElseThrow();
+        assertThrows(IllegalStateException.class, () -> session.next(events.getFirst()));
+        session.bindLiveModel(events.getFirst());
+        var changed = new Invocation("m", null, "different", null, null, 0);
+        var duplicate = new Invocation("other", null, "turn", null, null, 0);
+        for (var invocation : List.of(changed, duplicate)) {
+            var request = observation(0, MODEL_REQUEST, invocation, new Scalar("question"));
+            assertThrows(IllegalStateException.class, () -> session.bindLiveModel(request));
+        }
+        assertEquals(
+                REPLAY_UNCONSUMED_INTERACTION,
+                assertThrows(Failure.class, session::verifyComplete).code());
+        assertEquals(events.get(5), session.next(events.get(4)));
+        assertEquals(
+                REPLAY_UNCONSUMED_ATTEMPT,
+                assertThrows(Failure.class, session::verifyComplete).code());
+        assertEquals(events.get(7), session.next(events.get(6)));
+        session.verifyComplete();
+    }
+
+    @Test
+    void modelOnlyReplaySkipsToolGapsAndStillRequiresEveryModelAttempt() {
+        var store = store(root);
+        var events = retries(4);
+        store.record("example", "run", SUCCEEDED, events, RecordingStore.Storage.INLINE);
+        var plan =
+                InteractionPlan.fixture(
+                        "example", InteractionPlan.Model.RECORDED, InteractionPlan.Tool.DENY);
+        var session = plan.open(store, "run").replay().orElseThrow();
+        assertThrows(IllegalStateException.class, () -> session.bindLiveModel(events.getFirst()));
+        assertEquals(events.get(1), session.next(events.getFirst()));
+        assertEquals(
+                REPLAY_UNCONSUMED_ATTEMPT,
+                assertThrows(Failure.class, session::verifyComplete).code());
+        assertEquals(events.get(3), session.next(events.get(2)));
+        assertThrows(IllegalStateException.class, () -> session.next(events.get(4)));
+        session.verifyComplete();
+    }
+
+    @Test
     void preflightRechecksCurrentReadRestrictions() {
         store(root).record("example", "run", SUCCEEDED, retries(-1), RecordingStore.Storage.INLINE);
         var policy =

@@ -16,6 +16,7 @@ import dev.langchain4j.service.tool.*;
 import dev.spancase.core.event.*;
 import dev.spancase.core.event.ExecutionEvent.*;
 import dev.spancase.core.recording.*;
+import dev.spancase.langchain4j.RunState.Phase;
 import java.nio.file.Path;
 import java.time.*;
 import java.util.*;
@@ -28,37 +29,48 @@ public final class LangChain4jCapture implements ScenarioRun {
     private final String executionId;
     private final CapturePolicy policy;
     private final ChatPayloads payloads;
-    private final Invocations invocations = new Invocations();
-    private final List<ExecutionEvent> events = new ArrayList<>();
-    private final Set<Call> pendingResults = new HashSet<>();
-    private final Thread owner = Thread.currentThread();
-
-    private enum State {
-        OPEN,
-        BUSY,
-        INVALID,
-        PUBLISHED
-    }
-
-    private State state = State.OPEN;
+    private final RunState run;
+    private final ReplaySession recordedTools;
 
     public LangChain4jCapture(String scenarioId, String executionId) {
         this(scenarioId, executionId, CapturePolicy.metadataOnly());
     }
 
     public LangChain4jCapture(String scenarioId, String executionId, CapturePolicy policy) {
-        this(scenarioId, executionId, policy, null);
+        this(scenarioId, executionId, policy, null, new RunState(), null);
     }
 
     public LangChain4jCapture(ScenarioRun.Capture bindings) {
-        this(bindings.scenarioId(), bindings.executionId(), bindings.policy(), bindings);
+        this(
+                bindings.scenarioId(),
+                bindings.executionId(),
+                bindings.policy(),
+                bindings,
+                new RunState(),
+                null);
+    }
+
+    LangChain4jCapture(InteractionPlan.Execution execution, RunState run) {
+        this(
+                execution.scenarioId(),
+                execution.executionId(),
+                execution.policy(),
+                null,
+                run,
+                execution.plan().model() == InteractionPlan.Model.LIVE
+                        ? execution.replay().orElse(null)
+                        : null);
     }
 
     private LangChain4jCapture(
             String scenarioId,
             String executionId,
             CapturePolicy policy,
-            ScenarioRun.Capture bindings) {
+            ScenarioRun.Capture bindings,
+            RunState run,
+            ReplaySession recordedTools) {
+        this.run = run;
+        this.recordedTools = recordedTools;
         this.bindings = bindings;
         this.scenarioId = Objects.requireNonNull(scenarioId);
         this.executionId = Objects.requireNonNull(executionId);
@@ -90,12 +102,12 @@ public final class LangChain4jCapture implements ScenarioRun {
                     String provider, String name, String profile, Supplier<Payload> input) {
                 try {
                     // Resolve retries against the actual model before masking its labels.
-                    var invocation = invocations.startModel(selected, provider, name, profile);
+                    var invocation = run.invocations.startModel(selected, provider, name, profile);
                     var target = policy.modelTarget(provider, name, profile);
                     call = new Call(invocation, origin, target, null, startNanos);
                     record(invocation, origin, target, MODEL_REQUEST, input, timestamp, null);
                 } catch (RuntimeException | Error failure) {
-                    invalidate();
+                    run.invalidate();
                     throw failure;
                 }
             }
@@ -114,7 +126,7 @@ public final class LangChain4jCapture implements ScenarioRun {
                     result = action.apply(this);
                 } catch (RuntimeException | Error failure) {
                     try {
-                        if (state == State.BUSY) {
+                        if (run.phase == Phase.BUSY) {
                             // No effective request exists if construction or merging failed.
                             if (call == null) start(null, null, null, () -> ChatPayloads.WITHHELD);
                             call.complete(
@@ -122,12 +134,12 @@ public final class LangChain4jCapture implements ScenarioRun {
                                     () -> ChatPayloads.failure(failure.getClass().getSimpleName()));
                         }
                     } catch (RuntimeException | Error captureFailure) {
-                        invalidate();
+                        run.invalidate();
                         if (captureFailure != failure) failure.addSuppressed(captureFailure);
                     }
                     throw failure;
                 }
-                if (state == State.BUSY) finish.run();
+                if (run.phase == Phase.BUSY) finish.run();
                 return result;
             }
 
@@ -217,9 +229,7 @@ public final class LangChain4jCapture implements ScenarioRun {
             <T> T observe(Function<ChatModel, T> action) {
                 return runBoundary(
                         () -> {
-                            if (!pendingResults.isEmpty())
-                                throw new IllegalStateException(
-                                        "Read pending tool results before the next model turn");
+                            run.requireResultsRead();
                             return new Turn(operation.get()).execute(action);
                         });
             }
@@ -286,23 +296,19 @@ public final class LangChain4jCapture implements ScenarioRun {
 
     /** Snapshot of approved observations only. */
     public List<ExecutionEvent> events() {
-        checkThread();
-        return List.copyOf(events);
+        run.checkThread();
+        return List.copyOf(run.events);
     }
 
     @Override
     public List<ExecutionEvent> finish() {
-        requireComplete();
-        invocations.close();
-        state = State.PUBLISHED;
+        run.finish();
         return events();
     }
 
     private void requireComplete() {
-        checkThread();
-        checkOpen();
-        if (!pendingResults.isEmpty())
-            throw new IllegalStateException("Tool results are still pending");
+        run.checkOpen();
+        run.requireResultsRead();
     }
 
     /** Explicitly publish a completed execution, which can include handled failures. */
@@ -313,39 +319,17 @@ public final class LangChain4jCapture implements ScenarioRun {
         var recording =
                 new RecordingStore(root, scenarioId, policy)
                         .record(recordingId, executionId, outcome, events(), storage);
-        invocations.close();
-        state = State.PUBLISHED;
+        run.finish();
         return recording;
     }
 
-    private void checkThread() {
-        if (Thread.currentThread() != owner)
-            throw new IllegalStateException("Capture belongs to another thread");
-    }
-
-    private void checkOpen() {
-        if (state != State.OPEN)
-            throw new IllegalStateException("Capture is busy, invalid or already published");
-    }
-
-    private void invalidate() {
-        state = State.INVALID;
-        pendingResults.clear();
-        invocations.close();
-    }
-
-    // BUSY covers a synchronous delegate or supplier, independent of unread sibling results.
+    // A captured delegate failure completes its call. Any other interruption invalidates the run.
     private <T> T runBoundary(Supplier<T> action) {
-        checkThread();
-        if (state == State.BUSY) invalidate();
-        checkOpen();
-        state = State.BUSY;
+        run.begin();
         try {
             return action.get();
         } finally {
-            // A captured delegate failure has already completed its call. Any other
-            // interruption invalidates the run even if the framework catches it.
-            if (state == State.BUSY) invalidate();
+            if (run.phase == Phase.BUSY) run.invalidate();
         }
     }
 
@@ -359,11 +343,11 @@ public final class LangChain4jCapture implements ScenarioRun {
             BiFunction<Call, T, T> finish) {
         return runBoundary(
                 () -> {
-                    var invocation = invocations.startTool(operation.get(), tool);
+                    var invocation = run.invocations.startTool(operation.get(), tool);
                     record(invocation, origin, target, TOOL_CALL, input, Instant.now(), null);
                     var call = new Call(invocation, origin, target, tool.id(), System.nanoTime());
                     var result = call.execute(delegate, ChatPayloads.ToolFailureStage.EXECUTION);
-                    return state == State.INVALID ? result : finish.apply(call, result);
+                    return run.phase == Phase.INVALID ? result : finish.apply(call, result);
                 });
     }
 
@@ -401,7 +385,7 @@ public final class LangChain4jCapture implements ScenarioRun {
         }
 
         private void complete(Kind kind, Supplier<Payload> source) {
-            if (state == State.INVALID) return;
+            if (run.phase == Phase.INVALID) return;
             record(
                     invocation,
                     origin,
@@ -410,14 +394,14 @@ public final class LangChain4jCapture implements ScenarioRun {
                     source,
                     Instant.now(),
                     Duration.ofNanos(System.nanoTime() - start));
-            if (kind == TOOL_RESULT) invocations.consumed(toolId);
-            pendingResults.remove(this);
-            if (state == State.BUSY) state = State.OPEN;
+            if (kind == TOOL_RESULT) run.invocations.consumed(toolId);
+            run.pending.remove(invocation);
+            if (run.phase == Phase.BUSY) run.phase = Phase.OPEN;
         }
 
         private void response(ChatResponse response) {
             if (response.aiMessage().hasToolExecutionRequests())
-                invocations.response(invocation, response.aiMessage().toolExecutionRequests());
+                run.invocations.response(invocation, response.aiMessage().toolExecutionRequests());
             complete(MODEL_RESPONSE, () -> payloads.response(response));
         }
 
@@ -444,9 +428,9 @@ public final class LangChain4jCapture implements ScenarioRun {
                 } catch (IllegalArgumentException supplierOnly) {
                     var wrapped =
                             result.toBuilder().resultTextSupplier(() -> readLazy(result)).build();
-                    if (state == State.BUSY) {
-                        pendingResults.add(this);
-                        state = State.OPEN;
+                    if (run.phase == Phase.BUSY) {
+                        run.pending.add(invocation);
+                        run.phase = Phase.OPEN;
                     }
                     return wrapped;
                 }
@@ -456,8 +440,8 @@ public final class LangChain4jCapture implements ScenarioRun {
         }
 
         private String readLazy(ToolExecutionResult original) {
-            checkThread();
-            if (!pendingResults.contains(this)) return lazyText(original);
+            run.checkThread();
+            if (!run.pending.contains(invocation)) return lazyText(original);
             return runBoundary(
                     () ->
                             toolText(
@@ -481,7 +465,7 @@ public final class LangChain4jCapture implements ScenarioRun {
             Supplier<Payload> source,
             Instant timestamp,
             Duration duration) {
-        int sequence = events.size();
+        int sequence = run.events.size();
         Payload payload = ChatPayloads.OMITTED;
         if (policy.captures(kind)) {
             try {
@@ -505,8 +489,10 @@ public final class LangChain4jCapture implements ScenarioRun {
                         duration,
                         null,
                         payload);
-        events.add(policy.capture(event));
+        var approved = policy.capture(event);
+        if (kind == MODEL_REQUEST && recordedTools != null) recordedTools.bindLiveModel(approved);
+        run.events.add(approved);
         if (kind != MODEL_REQUEST && kind != TOOL_CALL)
-            invocations.complete(invocation, kind == MODEL_ERROR || kind == TOOL_ERROR);
+            run.invocations.complete(invocation, kind == MODEL_ERROR || kind == TOOL_ERROR);
     }
 }

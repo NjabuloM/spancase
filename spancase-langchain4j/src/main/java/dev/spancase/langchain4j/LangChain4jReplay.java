@@ -13,6 +13,7 @@ import dev.langchain4j.service.tool.*;
 import dev.spancase.core.event.*;
 import dev.spancase.core.event.ExecutionEvent.*;
 import dev.spancase.core.recording.*;
+import dev.spancase.langchain4j.RunState.Phase;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.*;
@@ -25,20 +26,8 @@ public final class LangChain4jReplay implements ScenarioRun {
     private final ReplaySession session;
     private final ReplayPayloads answers;
     private final String executionId;
-    private final Thread owner = Thread.currentThread();
-    private final Invocations invocations = new Invocations();
+    private final RunState run;
     private final ChatPayloads comparison = ChatPayloads.comparison();
-    private final List<ExecutionEvent> events = new ArrayList<>();
-
-    private enum State {
-        OPEN,
-        BUSY,
-        INVALID,
-        FINISHED
-    }
-
-    private State state = State.OPEN;
-    private int pendingReads;
 
     public LangChain4jReplay(RecordingStore store, String recordingId, String executionId) {
         this(store, recordingId, executionId, RequestMatcher.DriftPolicy.WARN, Normalization.NONE);
@@ -54,9 +43,16 @@ public final class LangChain4jReplay implements ScenarioRun {
     }
 
     public LangChain4jReplay(ReplaySession session, String executionId) {
+        this(session, executionId, new RunState());
+        if (!session.plan().replays(MODEL_REQUEST) || !session.plan().replays(TOOL_CALL))
+            throw new IllegalArgumentException("Use LangChain4jScenario for mixed strategies");
+    }
+
+    LangChain4jReplay(ReplaySession session, String executionId, RunState run) {
+        this.run = run;
         this.executionId = Objects.requireNonNull(executionId);
         this.session = Objects.requireNonNull(session);
-        answers = new ReplayPayloads(session.recording());
+        answers = new ReplayPayloads(session);
     }
 
     @Override
@@ -100,7 +96,7 @@ public final class LangChain4jReplay implements ScenarioRun {
             public ChatResponse doChat(ChatRequest request) {
                 entered = true;
                 var id =
-                        invocations.startModel(
+                        run.invocations.startModel(
                                 selected, provider.name(), request.modelName(), "effective-v1");
                 var target =
                         session.policy()
@@ -126,7 +122,7 @@ public final class LangChain4jReplay implements ScenarioRun {
                 var response = answers.model(result.sequence());
                 var ai = response.aiMessage();
                 if (ai.hasToolExecutionRequests())
-                    invocations.response(id, ai.toolExecutionRequests());
+                    run.invocations.response(id, ai.toolExecutionRequests());
                 return response;
             }
 
@@ -134,7 +130,7 @@ public final class LangChain4jReplay implements ScenarioRun {
                 try {
                     return action.apply(this);
                 } catch (RuntimeException | Error failure) {
-                    if (!entered && state == State.BUSY) {
+                    if (!entered && run.phase == Phase.BUSY) {
                         try {
                             matchSetupFailure(selected, failure);
                         } catch (RuntimeException mismatch) {
@@ -147,7 +143,7 @@ public final class LangChain4jReplay implements ScenarioRun {
                         throw failure;
                     }
                     // A matched failure permits the application's explicit retry.
-                    state = State.OPEN;
+                    run.phase = Phase.OPEN;
                     throw failure;
                 }
             }
@@ -168,7 +164,7 @@ public final class LangChain4jReplay implements ScenarioRun {
             <T> T observe(Function<ChatModel, T> action) {
                 return boundary(
                         () -> {
-                            requireResultsRead();
+                            run.requireResultsRead();
                             return new Turn(operation.get()).execute(action);
                         });
             }
@@ -176,7 +172,7 @@ public final class LangChain4jReplay implements ScenarioRun {
     }
 
     private void matchSetupFailure(Operation operation, Throwable failure) {
-        var id = invocations.startModel(operation, null, null, null);
+        var id = run.invocations.startModel(operation, null, null, null);
         var result =
                 begin(
                         id,
@@ -233,7 +229,7 @@ public final class LangChain4jReplay implements ScenarioRun {
 
     private ToolAttempt startTool(
             Operation operation, ToolExecutionRequest request, boolean context) {
-        var id = invocations.replayTool(operation, request);
+        var id = run.invocations.replayTool(operation, request);
         var target = new Tool(request.name());
         var outcome =
                 begin(
@@ -247,7 +243,7 @@ public final class LangChain4jReplay implements ScenarioRun {
                                         "REPLAY_RESULT_READ_REQUIRES_CONTEXT sequence="
                                                 + result.sequence());
                         });
-        if (answers.failsOnRead(outcome.sequence())) pendingReads++;
+        if (answers.failsOnRead(outcome.sequence())) run.pending.add(id);
         else complete(id, target, outcome);
         return new ToolAttempt(id, target, outcome);
     }
@@ -266,7 +262,7 @@ public final class LangChain4jReplay implements ScenarioRun {
                 boundary(
                         () -> {
                             complete(attempt.id(), attempt.target(), attempt.outcome());
-                            pendingReads--;
+                            run.pending.remove(attempt.id());
                             observed = true;
                             return null;
                         });
@@ -275,32 +271,28 @@ public final class LangChain4jReplay implements ScenarioRun {
         }
     }
 
-    private void requireResultsRead() {
-        if (pendingReads != 0)
-            throw new IllegalStateException("Recorded tool results are still pending");
-    }
-
     private ExecutionEvent begin(
             Invocation id,
             Target target,
             Kind kind,
             Payload payload,
             Consumer<ExecutionEvent> validate) {
-        if (state != State.BUSY) throw new IllegalStateException("Replay interrupted");
+        if (run.phase != Phase.BUSY) throw new IllegalStateException("Replay interrupted");
         var request = event(id, target, kind, payload);
         var approved = session.policy().capture(request);
         var outcome = session.next(request, validate);
-        events.add(approved);
+        run.events.add(approved);
         return outcome;
     }
 
     private void complete(Invocation id, Target target, ExecutionEvent outcome) {
-        events.add(session.policy().capture(event(id, target, outcome.kind(), outcome.payload())));
-        invocations.complete(id, outcome.outcome() == Outcome.FAILED);
+        run.events.add(
+                session.policy().capture(event(id, target, outcome.kind(), outcome.payload())));
+        run.invocations.complete(id, outcome.outcome() == Outcome.FAILED);
     }
 
     private ExecutionEvent event(Invocation id, Target target, Kind kind, Payload payload) {
-        int sequence = events.size();
+        int sequence = run.events.size();
         return new ExecutionEvent(
                 session.recording().scenarioId(),
                 executionId,
@@ -317,30 +309,19 @@ public final class LangChain4jReplay implements ScenarioRun {
     }
 
     private <T> T boundary(Supplier<T> action) {
-        checkOpen();
-        state = State.BUSY;
+        run.begin();
         try {
             var result = action.get();
-            state = State.OPEN;
+            if (run.phase != Phase.BUSY) throw new IllegalStateException("Replay interrupted");
+            run.phase = Phase.OPEN;
             return result;
         } finally {
-            if (state != State.OPEN) {
-                invocations.close();
-                state = State.INVALID;
-            }
+            if (run.phase != Phase.OPEN) run.invalidate();
         }
     }
 
-    private void checkOpen() {
-        if (Thread.currentThread() != owner)
-            throw new IllegalStateException("Replay belongs to another thread");
-        if (state == State.BUSY) state = State.INVALID;
-        if (state != State.OPEN)
-            throw new IllegalStateException("Replay is busy, invalid or finished");
-    }
-
     public List<ExecutionEvent> events() {
-        return List.copyOf(events);
+        return List.copyOf(run.events);
     }
 
     public List<RequestMatcher.Diagnostic> warnings() {
@@ -353,10 +334,7 @@ public final class LangChain4jReplay implements ScenarioRun {
 
     /** End the run and fail if it skipped any recorded interaction or retry. */
     public void verifyComplete() {
-        checkOpen();
-        state = State.FINISHED;
-        invocations.close();
-        requireResultsRead();
+        run.finish();
         session.verifyComplete();
     }
 }
