@@ -1,8 +1,11 @@
 package dev.spancase.core.recording;
 
+import dev.spancase.core.contract.ContractResult;
+import dev.spancase.core.contract.Contracts;
 import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.ExecutionEvent.Kind;
 import dev.spancase.core.event.ExecutionEvent.Provenance;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -173,6 +176,28 @@ public final class InteractionPlan {
 
         public Optional<ReplaySession> replay() {
             return Optional.ofNullable(session);
+        }
+
+        /**
+         * Evaluate a finished live run without publishing a recording. A prohibition alone must not
+         * turn a missing model call into successful live verification.
+         */
+        public List<ContractResult> verify(List<ExecutionEvent> observations, Contracts contracts) {
+            if (model != Model.LIVE)
+                throw new IllegalArgumentException("Verification requires a live model");
+            contracts.validateLabels(policy());
+            var events = List.copyOf(observations);
+            EventSequence.validate(
+                    events, executionId, new RecordingException.Context(scenarioId(), "verify", 0));
+            events.forEach(InteractionPlan.this::validateSource);
+            if (events.stream().noneMatch(event -> event.kind() == Kind.MODEL_REQUEST))
+                throw new StrategyException(StrategyException.Code.LIVE_MODEL_NOT_OBSERVED);
+            if (session != null) {
+                if (session.firstRejection().isPresent())
+                    throw new RequestMatcher.Failure(session.firstRejection().orElseThrow());
+                session.verifyComplete();
+            }
+            return contracts.evaluate(events.stream().map(policy()::capture).toList());
         }
     }
 }

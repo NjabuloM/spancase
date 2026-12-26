@@ -141,6 +141,24 @@ class SpanCaseExtensionTest {
         }
     }
 
+    static class VerifiedLookup extends Example {
+        @Test
+        void lookup(LangChain4jScenario run) {
+            CustomerVerification.ask(run);
+            for (var event : run.events()) {
+                boolean tool = event.target() instanceof ExecutionEvent.Tool;
+                assertEquals(tool ? STUBBED : LIVE, event.provenance());
+                if (event.kind() != ExecutionEvent.Kind.TOOL_CALL)
+                    assertEquals(Payload.Availability.OMITTED, event.payload().availability());
+            }
+        }
+    }
+
+    static class NoInvocation extends Example {
+        @Test
+        void empty(LangChain4jScenario run) {}
+    }
+
     static class CaughtDenial extends Example {
         @Test
         void reject(LangChain4jScenario run) {
@@ -591,6 +609,122 @@ class SpanCaseExtensionTest {
         assertTrue(failure.getMessage().contains("TOOL_EXECUTION_DENIED"));
         assertTrue(reports.getFirst().contains("tool=DENY"));
         assertFalse(Files.exists(root.resolve("lookup")));
+    }
+
+    @Test
+    void demonstratesLiveVerification() {
+        for (var answer : List.of("Customer 42", "The customer is number forty-two")) {
+            var provider = new ScriptedProvider(false, answer);
+            launch(VerifiedLookup.class, CustomerVerification.verify(root, provider::model), false);
+            assertEquals(2, provider.requests());
+            assertTrue(
+                    reports.getFirst()
+                            .contains("mode=VERIFY fixture=none model=LIVE tool=STUBBED"));
+            assertTrue(reports.toString().contains("no-delete PASSED"));
+            assertTrue(reports.toString().contains("correct-customer PASSED"));
+            assertFalse(reports.toString().contains(answer));
+        }
+        var provider = new ScriptedProvider(true, "Customer 42");
+        var failure =
+                launch(
+                        VerifiedLookup.class,
+                        CustomerVerification.verify(root, provider::model),
+                        true);
+        assertEquals(2, provider.requests());
+        var failed =
+                failure.contractResults().stream()
+                        .filter(result -> result.status() != PASSED)
+                        .toList();
+        assertEquals(1, failed.size());
+        var result = failed.getFirst();
+        assertEquals("no-delete", result.id());
+        assertEquals(FAILED, result.status());
+        var finding = result.findings().getFirst();
+        assertEquals(ContractResult.Code.PROHIBITED_CALL, finding.code());
+        assertEquals(ExecutionEvent.Kind.TOOL_CALL, finding.kind());
+        assertEquals(4L, finding.sequence());
+        assertFalse(Files.exists(root.resolve("customer-lookup")));
+        System.out.println(
+                "VERIFY  PASS  Two different answers satisfied the same lookup contracts");
+        System.out.println("VERIFY  FAIL  Prohibited delete_customer call detected at sequence 4");
+        System.out.println("TOOLS   SAFE  Both tools were local stubs. No records changed.");
+    }
+
+    @Test
+    void verifyRequiresLiveObservationsAndRejectsRecordedModelsAtSetup() {
+        var rules = of(prohibit("no-delete", tool("delete_customer")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        SpanCaseExtension.verify(
+                                store,
+                                InteractionPlan.baseline(Model.RECORDED, Tool.STUBBED),
+                                rules,
+                                execution -> fail("must not bind")));
+        var extension =
+                SpanCaseExtension.verify(
+                        store,
+                        rules,
+                        execution ->
+                                LangChain4jScenario.builder(execution)
+                                        .liveModel(new Script())
+                                        .stubbedTool((request, memory) -> fail())
+                                        .build());
+        assertTrue(
+                launch(NoInvocation.class, extension, true)
+                        .getMessage()
+                        .contains("LIVE_MODEL_NOT_OBSERVED"));
+        assertFalse(Files.exists(root.resolve("lookup")));
+    }
+
+    @Test
+    void verifyCanUseBaselineToolsWithoutReplacingTheSelection() throws Exception {
+        launch(RecordLookup.class, record(), false);
+        store.update("first", of());
+        var pointer = root.resolve("lookup/baseline.json");
+        var before = Files.readAllBytes(pointer);
+        var verification =
+                SpanCaseExtension.verify(
+                        store,
+                        InteractionPlan.baseline(Model.LIVE, Tool.RECORDED),
+                        of(output("answer", "{\"const\":\"Customer 42\"}")),
+                        execution ->
+                                LangChain4jScenario.builder(execution)
+                                        .liveModel(new Script())
+                                        .build());
+        launch(ConfiguredLookup.class, verification, false);
+        assertTrue(
+                reports.getFirst()
+                        .contains("mode=VERIFY fixture=baseline model=LIVE tool=RECORDED"));
+        assertTrue(reports.toString().contains("answer PASSED"));
+        assertTrue(
+                launch(AlteredLookup.class, verification, true)
+                        .getMessage()
+                        .contains("REPLAY_TOOL_MISMATCH"));
+        assertArrayEquals(before, Files.readAllBytes(pointer));
+    }
+
+    @Test
+    void externalVerificationRequiresExplicitOptInAndBothSettings() {
+        for (var flag : Arrays.asList(null, "false", "yes")) {
+            var error =
+                    assertThrows(
+                            IllegalStateException.class,
+                            () ->
+                                    OpenAiVerificationIT.checkConfiguration(
+                                            flag, key -> fail("unexpected environment read")));
+            assertTrue(error.getMessage().contains("spancase.live"));
+        }
+        for (var missing : List.of("OPENAI_API_KEY", "SPANCASE_OPENAI_MODEL")) {
+            var error =
+                    assertThrows(
+                            IllegalStateException.class,
+                            () ->
+                                    OpenAiVerificationIT.checkConfiguration(
+                                            "true", key -> missing.equals(key) ? " " : "private"));
+            assertTrue(error.getMessage().contains(missing));
+            assertFalse(error.getMessage().contains("private"));
+        }
     }
 
     @Test

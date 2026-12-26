@@ -58,13 +58,14 @@ public final class SpanCaseExtension
             RecordingStore store,
             InteractionPlan interactions,
             Contracts contracts,
+            boolean verify,
             Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter)
             implements Plan {
         @Override
         public String describe(RequestMatcher.DriftPolicy drift) {
             boolean recordedModel = interactions.model() == InteractionPlan.Model.RECORDED;
             return "mode="
-                    + (recordedModel ? "REPLAY" : "LIVE")
+                    + (verify ? "VERIFY" : recordedModel ? "REPLAY" : "LIVE")
                     + " fixture="
                     + interactions
                             .fixture()
@@ -87,9 +88,13 @@ public final class SpanCaseExtension
             ExtensionContext context,
             String executionId,
             ScenarioRun run,
-            ReplaySession session,
+            InteractionPlan.Execution execution,
             ScenarioOutput output)
             implements AutoCloseable, ExtensionContext.Store.CloseableResource {
+        ReplaySession session() {
+            return execution == null ? null : execution.replay().orElse(null);
+        }
+
         @Override
         public void close() {
             // All AfterEachCallbacks have run, including those registered before SpanCase.
@@ -143,7 +148,31 @@ public final class SpanCaseExtension
             Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter) {
         interactions.fixture().ifPresent(store::validateRecordingId);
         return new SpanCaseExtension(
-                new Run(store, interactions, contracts, Objects.requireNonNull(adapter)));
+                new Run(store, interactions, contracts, false, Objects.requireNonNull(adapter)));
+    }
+
+    /** Verify live model behaviour with stubbed tools by default. */
+    public static SpanCaseExtension verify(
+            RecordingStore store,
+            Contracts contracts,
+            Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter) {
+        return verify(store, InteractionPlan.live(), contracts, adapter);
+    }
+
+    /**
+     * Verify live observations against contracts without creating a candidate or changing a
+     * baseline.
+     */
+    public static SpanCaseExtension verify(
+            RecordingStore store,
+            InteractionPlan interactions,
+            Contracts contracts,
+            Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter) {
+        if (interactions.model() != InteractionPlan.Model.LIVE)
+            throw new IllegalArgumentException("Verification requires a live model");
+        interactions.fixture().ifPresent(store::validateRecordingId);
+        return new SpanCaseExtension(
+                new Run(store, interactions, contracts, true, Objects.requireNonNull(adapter)));
     }
 
     public static SpanCaseExtension replay(
@@ -212,7 +241,7 @@ public final class SpanCaseExtension
                         + " Incomplete model requests can prevent drift checks.");
         try {
             String id = UUID.randomUUID().toString();
-            ReplaySession session = null;
+            InteractionPlan.Execution execution = null;
             ScenarioRun run;
             if (plan instanceof Candidate candidate) {
                 run =
@@ -227,8 +256,8 @@ public final class SpanCaseExtension
                                                 candidate.tool()));
             } else {
                 var selected = (Run) plan;
-                var execution = selected.interactions().open(store, id, drift, normalization);
-                session = execution.replay().orElse(null);
+                execution = selected.interactions().open(store, id, drift, normalization);
+                var session = execution.replay().orElse(null);
                 if (session != null)
                     context.publishReportEntry(
                             "spancase.recording", session.recording().recordingId());
@@ -242,7 +271,7 @@ public final class SpanCaseExtension
                                     context,
                                     id,
                                     Objects.requireNonNull(run),
-                                    session,
+                                    execution,
                                     new ScenarioOutput(store, id)));
         } catch (Throwable error) {
             throw ScenarioFailure.safe(store.scenarioId(), error);
@@ -305,7 +334,9 @@ public final class SpanCaseExtension
                                         ExecutionEvent.Outcome.SUCCEEDED,
                                         events,
                                         RecordingStore.Storage.INLINE);
-                events = saved.events();
+                results = plan.contracts().evaluate(saved.events());
+            } else if (plan instanceof Run run && run.verify()) {
+                results = active.execution().verify(events, plan.contracts());
             } else {
                 var interactions = ((Run) plan).interactions();
                 for (var event : events) {
@@ -323,8 +354,8 @@ public final class SpanCaseExtension
                                 "spancase.warning",
                                 warning.code() + " sequence=" + warning.recordedSequence());
                 }
+                results = plan.contracts().evaluate(events);
             }
-            results = plan.contracts().evaluate(events);
         } catch (Throwable error) {
             throw failure(active, error);
         }
