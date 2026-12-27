@@ -225,15 +225,17 @@ As a test author, I want model and tool strategies configured independently so t
 
 ### SPAN-15 — Verify live executions against contracts
 
+**Status: Complete.** See the [live verification guide and read-only customer example](docs/live-verification.md).
+
 As a developer, I want to run a live model with controlled tools and deterministic contracts so that prompt/model changes can be evaluated.
 
 **Depends on:** SPAN-12, SPAN-14
 
 **Acceptance criteria**
 
-- Capture live executions and evaluate contracts independently of model variability.
-- Include a demonstration of prohibited tool use and a passing/failing contract outcome.
-- Make provider credentials and external execution requirements explicit in test configuration.
+- [x] Capture live executions and evaluate contracts independently of model variability.
+- [x] Include a demonstration of prohibited tool use and a passing/failing contract outcome.
+- [x] Make provider credentials and external execution requirements explicit in test configuration.
 
 ### SPAN-16 — Compare executions with approved baselines
 

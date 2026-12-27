@@ -1,6 +1,6 @@
 # JUnit 5 scenarios
 
-Use `record` for a new candidate and `replay` or `replayBaseline` for offline tests. Use [`SpanCaseExtension.run`](interaction-strategies.md) to select model and tool strategies independently.
+Use `record` for a new candidate and `replay` or `replayBaseline` for offline tests. Use [`SpanCaseExtension.run`](interaction-strategies.md) to select model and tool strategies independently. Use [`SpanCaseExtension.verify`](live-verification.md) when the test must observe a live model invocation and evaluate its behaviour.
 
 ## Run the budget example
 

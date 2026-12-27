@@ -58,7 +58,7 @@ void findCustomer(LangChain4jScenario run, ScenarioOutput output) {
 
 Import `LangChain4jScenario` and `Operation` from `dev.spancase.langchain4j`. See the [executable JUnit tests](../spancase-junit-jupiter/src/test/java/dev/spancase/junit/jupiter/SpanCaseExtensionTest.java) for a self-contained lookup.
 
-Reuse the `InteractionPlan` and open a fresh execution for each scenario. For a standalone run, pass `plan.open(store, "run-1")` to the builder, then call `run.finish()` to verify completion and obtain the observations. A second build with that execution fails with `EXECUTION_ALREADY_BOUND`, even from a different builder. JUnit opens a new execution for each invocation and checks the current contracts. Neither path writes a candidate or updates a baseline.
+Reuse the `InteractionPlan` and open a fresh execution for each scenario. For a standalone run, create `var execution = plan.open(store, "run-1");` and pass `execution` to the builder. Call `run.finish()` to obtain completed observations or `execution.verify(run, rules)` for [live verification](live-verification.md#verify-a-standalone-run), which finishes the run for you. A second build with that execution fails with `EXECUTION_ALREADY_BOUND`, even from a different builder. JUnit opens a new execution for each invocation and checks the current contracts. Neither path writes a candidate or updates a baseline.
 
 ## Bind only the selected delegates
 

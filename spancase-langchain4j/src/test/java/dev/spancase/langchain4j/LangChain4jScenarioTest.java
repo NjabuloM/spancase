@@ -1,5 +1,7 @@
 package dev.spancase.langchain4j;
 
+import static dev.spancase.core.contract.ContractResult.Status.*;
+import static dev.spancase.core.contract.Contracts.*;
 import static dev.spancase.core.recording.CapturePolicy.Category.*;
 import static dev.spancase.core.recording.StrategyException.Code.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -11,6 +13,7 @@ import dev.langchain4j.model.ModelProvider;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.request.ChatRequestParameters;
+import dev.langchain4j.model.chat.request.DefaultChatRequestParameters;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.service.tool.*;
 import dev.spancase.core.contract.Contracts;
@@ -80,6 +83,112 @@ class LangChain4jScenarioTest {
 
     private ChatModel liveModel() {
         return reply(REQUEST.toBuilder().id("live-id").build(), () -> liveModels++);
+    }
+
+    private static final Contracts NO_LOOKUP = of(prohibit("no-lookup", tool("lookup")));
+
+    @Test
+    void verificationRejectsCaughtToolDenial() {
+        var execution = InteractionPlan.live(Tool.DENY).open(store(), "current");
+        var run = LangChain4jScenario.builder(execution).liveModel(liveModel()).build();
+        var request = ask(run);
+        var executor = run.tool(() -> FIND);
+        assertThrows(StrategyException.class, () -> executor.execute(request, null));
+        assertEquals(PASSED, NO_LOOKUP.evaluate(run.events()).getFirst().status());
+        var failure = assertThrows(StrategyException.class, () -> execution.verify(run, NO_LOOKUP));
+        assertEquals(TOOL_EXECUTION_DENIED, failure.code());
+    }
+
+    @Test
+    void verificationFinishesTheRunAndIncludesCallsAfterASnapshot() {
+        var execution = InteractionPlan.live().open(store(), "current");
+        var run =
+                LangChain4jScenario.builder(execution)
+                        .liveModel(liveModel())
+                        .stubbedTool((request, memory) -> "answer")
+                        .build();
+        var request = ask(run);
+        var snapshot = run.events();
+        run.tool(() -> FIND).execute(request, null);
+        assertEquals(PASSED, NO_LOOKUP.evaluate(snapshot).getFirst().status());
+        assertEquals(FAILED, execution.verify(run, NO_LOOKUP).getFirst().status());
+        assertThrows(IllegalStateException.class, run::finish);
+    }
+
+    @Test
+    void caughtParameterMergeFailureDoesNotQualifyAsLiveInvocation() {
+        var delegate =
+                new ChatModel() {
+                    @Override
+                    public ChatRequestParameters defaultRequestParameters() {
+                        return new DefaultChatRequestParameters(
+                                DefaultChatRequestParameters.builder()) {
+                            @Override
+                            public ChatRequestParameters overrideWith(
+                                    ChatRequestParameters params) {
+                                throw new IllegalArgumentException("merge failed");
+                            }
+                        };
+                    }
+
+                    @Override
+                    public ChatResponse doChat(ChatRequest request) {
+                        return fail("Unexpected model invocation");
+                    }
+                };
+        var execution = InteractionPlan.live(Tool.DENY).open(store(), "current");
+        var run = LangChain4jScenario.builder(execution).liveModel(delegate).build();
+        assertThrows(IllegalArgumentException.class, () -> ask(run));
+        assertEquals(2, run.events().size());
+        var failure = assertThrows(StrategyException.class, () -> execution.verify(run, NO_LOOKUP));
+        assertEquals(LIVE_MODEL_NOT_OBSERVED, failure.code());
+    }
+
+    @Test
+    void explicitRetryQualifiesAndRetainsFailedSetupForContracts() {
+        var execution = InteractionPlan.live(Tool.DENY).open(store(), "current");
+        var run = LangChain4jScenario.builder(execution).liveModel(liveModel()).build();
+        var attempts = new ArrayDeque<>(List.of(TURN, TURN.retry()));
+        var model = run.model(attempts::remove);
+        assertThrows(IllegalArgumentException.class, () -> model.chat(List.<ChatMessage>of()));
+        assertEquals(0, liveModels);
+        model.chat(QUESTION);
+        assertEquals(1, liveModels);
+        var results =
+                execution.verify(
+                        run, of(count("attempts", modelCalls(), 2, 2), noModelErrors("healthy")));
+        assertEquals(PASSED, results.getFirst().status());
+        assertEquals(FAILED, results.getLast().status());
+        assertEquals(1L, results.getLast().findings().getFirst().sequence());
+    }
+
+    @Test
+    void handledDelegateFailureWithHiddenMetadataIsEvaluatedByContracts() {
+        var hidden =
+                new CapturePolicy(
+                        Set.of(),
+                        Set.of(),
+                        Map.of(),
+                        Set.of(),
+                        Map.of("hide", "OTHER|effective-v1"));
+        var execution =
+                InteractionPlan.live(Tool.DENY)
+                        .open(new RecordingStore(root, "lookup", hidden), "current");
+        var delegate =
+                reply(
+                        REQUEST,
+                        () -> {
+                            throw new IllegalStateException("provider failed");
+                        });
+        var run = LangChain4jScenario.builder(execution).liveModel(delegate).build();
+        assertThrows(IllegalStateException.class, () -> ask(run));
+        assertEquals(
+                new ExecutionEvent.Model(null, null, null, true), run.events().getFirst().target());
+        var results =
+                execution.verify(
+                        run, of(prohibit("no-lookup", tool("lookup")), noModelErrors("healthy")));
+        assertEquals(PASSED, results.getFirst().status());
+        assertEquals(FAILED, results.getLast().status());
     }
 
     private void record(CapturePolicy policy, boolean retry) {

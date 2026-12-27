@@ -80,7 +80,8 @@ public record ExecutionEvent(
             if (inputProfile != null) EventText.label(inputProfile);
         }
 
-        private boolean unresolved() {
+        /** Setup failed before resolving the model. Privacy-filtered targets remain resolved. */
+        public boolean unresolved() {
             return !metadataWithheld && provider == null && name == null && inputProfile == null;
         }
     }
