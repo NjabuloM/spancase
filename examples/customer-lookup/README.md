@@ -51,19 +51,19 @@ Missing opt-in or credentials stop setup before client construction. There is no
 
 ## Use the example in another Maven project
 
-The [module POM](pom.xml) builds directly from this checkout. For a separate project, run `./mvnw install` from the repository root to install the snapshot libraries and parent in your local Maven repository. The example skips installation and deployment. Use Java 21, LangChain4j `1.25.0`, JUnit Jupiter `5.14.3` and Maven Surefire `3.5.4` as in the [parent POM](../../pom.xml). Add the integrations to your test dependencies.
+The [module POM](pom.xml) builds directly from this checkout. For a separate project, run `./mvnw clean install` from the repository root to install the [0.1.0 libraries and parent](../../docs/releases/0.1.0.md#installation-and-coordinates) in your local Maven repository. The example skips installation and deployment. Use Java 21, LangChain4j `1.25.0`, JUnit Jupiter `5.14.3` and Maven Surefire `3.5.4` as in the [parent POM](../../pom.xml). Add the integrations to your test dependencies.
 
 ```xml
 <dependency>
     <groupId>dev.spancase</groupId>
     <artifactId>spancase-langchain4j</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>dev.spancase</groupId>
     <artifactId>spancase-junit-jupiter</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -72,6 +72,6 @@ Both integrations bring in core. The provider check also uses the test-scoped `l
 
 ## Run in CI
 
-The [GitHub Actions workflow](../../.github/workflows/build.yml) runs `./mvnw --batch-mode --no-transfer-progress verify` on Linux and the Windows wrapper equivalent on Windows. The example participates in the parent build. Both jobs check that the workflow test passed in the Surefire XML report. No provider secrets are needed. The synthetic demo updates only its isolated store. In a consumer repository, commit reviewed fixtures and run [offline replay](../../docs/deterministic-replay.md) on pull requests.
+The [GitHub Actions workflow](../../.github/workflows/build.yml) runs `clean install` on Linux and Windows. It then runs `./mvnw -o -f examples/customer-lookup/pom.xml clean verify` or the Windows equivalent against the installed JARs. Both jobs check that the workflow test passed in the Surefire XML report. No provider secrets are needed. The synthetic demo updates only its isolated store. In a consumer repository, commit reviewed fixtures and run [offline replay](../../docs/deterministic-replay.md) on pull requests.
 
 See the [architecture and supported scope](../../docs/architecture.md) for the execution boundaries and deferred features.

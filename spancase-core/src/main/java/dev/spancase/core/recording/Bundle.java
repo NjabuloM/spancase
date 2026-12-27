@@ -81,7 +81,7 @@ final class Bundle {
                         context.recording(),
                         executionId,
                         "spancase-core",
-                        "0.1.0-SNAPSHOT",
+                        producerVersion(),
                         created.toString(),
                         "VALID",
                         outcome,
@@ -96,6 +96,14 @@ final class Bundle {
                         fingerprints,
                         fingerprints.isEmpty() ? null : IDENTITY);
         Files.write(stage.resolve(SEAL), seal.encode(), CREATE_NEW);
+    }
+
+    // Use the same Maven version in exploded test classes and in a packaged library.
+    private static String producerVersion() throws IOException {
+        try (var source = Bundle.class.getResourceAsStream("producer-version.txt")) {
+            if (source == null) throw new IOException("Missing SpanCase producer version");
+            return new String(source.readAllBytes(), UTF_8).strip();
+        }
     }
 
     record Snapshot(Recording recording, String schemaVersion) {}

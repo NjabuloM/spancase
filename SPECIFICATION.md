@@ -8,7 +8,7 @@
 |---|---|
 | Specification version | 0.2.0 |
 | Status | Proposed |
-| Project status | Pre-development |
+| Project status | [0.1.0 release preparation](docs/releases/0.1.0.md) |
 | Primary language | Java |
 | Minimum Java version | Java 21 |
 | Build system | Maven |

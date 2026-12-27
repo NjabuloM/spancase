@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.spancase.core.event.EventJson;
 import dev.spancase.core.event.ExecutionEvent;
 import dev.spancase.core.event.Invocation;
 import dev.spancase.core.event.Payload;
@@ -451,6 +452,20 @@ class RecordingStoreTest {
         assertEquals(code, error.code());
         assertNull(error.getCause());
         return error;
+    }
+
+    @Test
+    void recordingSeparatesProducerVersionFromSchemaVersion() throws Exception {
+        store(root).record("one", "run", SUCCEEDED, pair("run"), INLINE);
+        var metadata = seal();
+        assertEquals("spancase-core", metadata.path("producer").asText());
+        try (var version = Bundle.class.getResourceAsStream("producer-version.txt")) {
+            assertNotNull(version);
+            assertEquals(
+                    new String(version.readAllBytes(), UTF_8).strip(),
+                    metadata.path("producerVersion").asText());
+        }
+        assertEquals(EventJson.CURRENT_VERSION, metadata.path("schemaVersion").asText());
     }
 
     @Test

@@ -1,0 +1,51 @@
+# SpanCase release checklist
+
+Use this checklist on the exact commit proposed for a release. For the first version, the planned tag is `v0.1.0`. The [0.1.0 notes](releases/0.1.0.md) describe a source build with local Maven installation. Release preparation does not publish a tag, a GitHub release or Maven artifacts.
+
+## 1. Review the candidate
+
+- [ ] Start with a clean checkout and record the full commit SHA. Check the remote for an existing tag using `git ls-remote --tags origin refs/tags/v0.1.0`. Never move an existing release tag.
+- [ ] Confirm the [parent](../pom.xml), three library POMs, example parent and [dependency snippets](../examples/customer-lookup/README.md#use-the-example-in-another-maven-project) agree on the release version. Check SCM, contributor and Apache-2.0 metadata. Keep the development spike separate.
+- [ ] Review [compatibility and migration](releases/0.1.0.md#recording-compatibility), known limitations and the [security guide](security.md). Check the commit history for API, adapter, schema, redaction and matching changes. Do not edit historical producer versions or regenerate fixtures to silence failures.
+- [ ] Review the files in the proposed source archive, including examples and stored recordings. Exclude private material, credentials, local settings, generated fixtures and build output. Check [LICENSE](../LICENSE), [NOTICE](../NOTICE) and any third-party material included in the distribution.
+
+## 2. Qualify the build
+
+Use JDK 21 and the repository wrapper from the root. Start with a fresh Maven repository on a clean runner. The install phase writes to the runner's local repository. It can download build dependencies. The standalone example then runs offline.
+
+The checker defaults to `~/.m2/repository`. For a custom repository, including one configured in `settings.xml`, pass the same `"-Dmaven.repo.local=<absolute path>"` immediately after the wrapper or `java` in all three commands.
+
+**Linux or macOS**
+
+```bash
+./mvnw -B -ntp clean install
+java scripts/CheckArtifacts.java 0.1.0
+./mvnw -B -ntp -o -f examples/customer-lookup/pom.xml clean verify
+```
+
+**Windows PowerShell**
+
+```powershell
+.\mvnw.cmd -B -ntp clean install
+java scripts/CheckArtifacts.java 0.1.0
+.\mvnw.cmd -B -ntp -o -f examples/customer-lookup/pom.xml clean verify
+```
+
+- [ ] Check the [Linux and Windows jobs](../.github/workflows/build.yml) for the candidate SHA. Investigate skips and failures. Confirm the committed snapshot fixture still replays. The external provider tests are opt-in and can incur charges.
+- [ ] Check that Maven installed the parent POM and the three library JARs with their POMs. The customer example must be excluded from installation. The [artifact checker](../scripts/CheckArtifacts.java) compares each built JAR byte for byte with its installed copy. It also checks the embedded Maven coordinates, implementation version, license, notice and core recording producer version.
+- [ ] Confirm the standalone run uses the installed libraries. Inspect the Surefire report for `CustomerWorkflowTest` and the generated `v2` manifest beneath the example's `target/workflows` directory. Expect `producerVersion` of `0.1.0`, schema `1.1.0`, a rejected wrong-ID candidate and successful offline replay of the approved replacement.
+- [ ] Retain the commit, build URLs, OS, JDK and wrapper versions and any deviations with the release review. Review any performance claims using the method below.
+
+## 3. Publish after approval
+
+- [ ] After merge, check the exact main commit again. Repeat qualification if the reviewed tree changed. Confirm release approval and that the tag is still unused.
+- [ ] Create an annotated `v0.1.0` tag on that commit and push only the intended tag. Verify the remote tag resolves to the approved SHA.
+- [ ] Draft the GitHub release from the versioned notes. Include the actual date, commit, supported environment and installation path. Use links pinned to the release tag. Test the source download in a clean directory before announcing availability.
+- [ ] If distributing binaries separately, verify their origin and checksums and include the parent and library POMs. Confirm registry ownership, signing, source and documentation requirements for the selected destination before any upload. Do not claim Maven Central availability without verifying a clean consumer can resolve the published coordinates.
+- [ ] Record the release URL and published checksums, then prepare the next development version in a separate change. For a defective release, document the issue and prepare a new patch version. Preserve existing tags and artifacts.
+
+## Benchmark method
+
+Use the [customer lookup](../examples/customer-lookup/README.md) with identical synthetic data, capture policy, tool stub and contract set on both revisions. Record the commit, CPU, memory, OS, JDK, JVM options and storage type. Separate candidate publication, replay, live verification, comparison and update. Keep fixture creation outside the timed replay interval. Use a fresh execution for every run and unique recording IDs for writes.
+
+For each operation, use a monotonic clock around the operation in the same JVM. Warm up for 10 iterations and measure at least 50 more per fork across three fresh JVMs. Report median and 95th percentile latency, failure count, event count and bundle size. Confirm the resulting events and contract statuses before interpreting timing. Exclude Maven startup, dependency resolution and remote provider variability from library measurements. Label any separate provider measurements with model, settings and request count. No performance guarantees are made for 0.1.0.

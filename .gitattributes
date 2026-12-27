@@ -1,5 +1,9 @@
 /mvnw text eol=lf
 /mvnw.cmd text eol=crlf
+/LICENSE text eol=lf
+/NOTICE text eol=lf
+/scripts/*.java text eol=lf
+/spancase-*/src/main/filtered-resources/** text eol=lf
 /.mvn/wrapper/maven-wrapper.properties text eol=lf
 /.github/workflows/*.yml text eol=lf
 /pom.xml text eol=lf
