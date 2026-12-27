@@ -56,14 +56,14 @@ JUnit publishes the selected recording in `spancase.baseline`, a summary in `spa
 | `ADDED_INVOCATION`, `MISSING_INVOCATION` | Model and tool attempts, including retries. Replacing a tool removes one call and adds another. |
 | `INVOCATION_ORDER` | A shared attempt occurred after a call it previously preceded. Insertions and deletions alone do not count. |
 | `ARGUMENT_DRIFT` | Available arguments for the same tool changed. |
-| `MODEL_REQUEST_DRIFT` | Visible request fields, provider or model changed. Different input profiles signal a coverage gap. In that case only top-level settings present in both payloads are compared. |
+| `MODEL_REQUEST_DRIFT` | Visible request fields, provider or model changed. If input profiles differ or privacy rules may have hidden a profile, Diff reports a gap and compares only top-level settings present in both payloads. |
 | `OUTPUT_STRUCTURE` | Explicit final output changed keys, array lengths, element shapes or JSON types. Scalar wording is ignored. A one-sided submission signals missing evidence. |
 | `EXECUTION_BUDGET` | Compare model and tool counts including retries, and first-to-last elapsed time as in `maxDuration`. A clock reversal or empty stream prevents a duration comparison. |
 | `EXECUTION_OUTCOME` | A matched attempt changed between success and failure, or the overall recorded outcome changed. Handled errors remain visible in a completed live run. |
 
 Calls align by [logical address](ADR/ADR-002-request-identity-and-replay-matching.md#logical-interaction-address), including parent, operation, occurrence and attempt. Use stable keys for repetitions that can diverge. Positional repetitions align by index. Generated event, execution, trace and invocation IDs, absolute times, model request IDs and framework message call IDs do not establish drift. Business IDs inside arguments remain significant. [Normalization](request-matching.md) excludes only explicitly named scalar paths. Use `Normalization.NONE` for no additional exclusions.
 
-A `PARTIAL` object can produce both a change and a gap. For example, if country changes and contact details are redacted, the report retains the change and flags incomplete evidence for that event pair. Compare only retained fields. A suppressed key can make an apparent omission uncertain. Check the [capture policy](recording-storage.md#configure-capture) and use suitable synthetic data when evidence is missing. Zero changes with gaps cannot establish equality.
+A `PARTIAL` object can produce both a change and a gap. For example, if country changes and contact details are redacted, the report retains the change and flags incomplete evidence for that event pair. A redacted or omitted correlation ID alone produces only an evidence gap, even if the other request lacks that ID. Compare only retained fields. A suppressed key can make an apparent omission uncertain. Check the [capture policy](recording-storage.md#configure-capture) and use suitable synthetic data when evidence is missing. Zero changes with gaps cannot establish equality.
 
 ## Review and promote a candidate
 

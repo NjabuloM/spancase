@@ -1,9 +1,11 @@
 package dev.spancase.core.recording;
 
 import static dev.spancase.core.contract.Contracts.*;
+import static dev.spancase.core.event.EventJson.parseValue;
 import static dev.spancase.core.event.ExecutionEvent.Kind.*;
 import static dev.spancase.core.event.ExecutionEvent.Outcome.*;
 import static dev.spancase.core.recording.BehaviorDiff.Category.*;
+import static dev.spancase.core.recording.BehaviorDiff.Reason.*;
 import static dev.spancase.core.recording.RecordingStore.Storage.INLINE;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,6 +20,8 @@ import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class BehaviorDiffTest {
     @TempDir Path root;
@@ -25,25 +29,29 @@ class BehaviorDiffTest {
 
     @BeforeEach
     void setup() {
-        store =
-                new RecordingStore(
-                        root,
-                        "demo",
-                        new CapturePolicy(
-                                EnumSet.allOf(CapturePolicy.Category.class),
-                                Set.of(
-                                        "country",
-                                        "value",
-                                        "contact",
-                                        "messages",
-                                        "role",
-                                        "callId",
-                                        "requestId",
-                                        "toolCalls",
-                                        "arguments"),
-                                Map.of(),
-                                Set.of("contact"),
-                                Map.of()));
+        store = withPolicy(Set.of("contact"), Map.of());
+    }
+
+    private RecordingStore withPolicy(Set<String> redactedPaths, Map<String, String> patterns) {
+        return new RecordingStore(
+                root,
+                "demo",
+                new CapturePolicy(
+                        EnumSet.allOf(CapturePolicy.Category.class),
+                        Set.of(
+                                "country",
+                                "temperature",
+                                "value",
+                                "contact",
+                                "messages",
+                                "role",
+                                "callId",
+                                "requestId",
+                                "toolCalls",
+                                "arguments"),
+                        Map.of(),
+                        redactedPaths,
+                        patterns));
     }
 
     private static final class Run {
@@ -119,6 +127,90 @@ class BehaviorDiffTest {
 
     private static List<BehaviorDiff.Category> categories(BehaviorDiff report) {
         return report.changes().stream().map(BehaviorDiff.Change::category).toList();
+    }
+
+    private void checkModelDiff(
+            RecordingStore reader, Run current, boolean drift, BehaviorDiff.Reason... gaps) {
+        current.save(store, SUCCEEDED);
+        var candidate = reader.diff(current.id, Normalization.NONE);
+        var execution = InteractionPlan.live().openDiff(reader, current.id, Normalization.NONE);
+        var live = execution.diff(() -> current.events, of()).diff();
+        assertEquals(candidate, live);
+        assertEquals(drift ? List.of(MODEL_REQUEST_DRIFT) : List.of(), categories(candidate));
+        assertEquals(
+                List.of(gaps),
+                candidate.unavailable().stream().map(BehaviorDiff.Gap::reason).toList());
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            textBlock =
+                    """
+            {} | {"requestId":"generated"}
+            {"messages":[{"role":"tool"}]} | {"messages":[{"role":"tool","callId":"generated"}]}
+            {"messages":[{"role":"assistant","toolCalls":[{}]}]} | {"messages":[{"role":"assistant","toolCalls":[{"callId":"generated"}]}]}
+            """)
+    void oneSidedRedactedCorrelationIdOnlyLeavesAnEvidenceGap(String before, String after) {
+        approve(new Run("old").model("a", parseValue(before)));
+        var reader = withPolicy(Set.of("requestId", "callId"), Map.of());
+        checkModelDiff(
+                reader, new Run("new").model("a", parseValue(after)), false, INCOMPLETE_PAYLOAD);
+    }
+
+    @Test
+    void missingCorrelationIdIgnoresAnOmittedLeafButPreservesStructuredChanges() {
+        approve(new Run("old").model("a", parseValue("{}")));
+        var omitted = new ObjectValue(Map.of("requestId", new Omitted("disabled")), Set.of());
+        checkModelDiff(store, new Run("omitted").model("a", omitted), false, INCOMPLETE_PAYLOAD);
+        var structured = new ObjectValue(Map.of("requestId", value(1)), Set.of());
+        checkModelDiff(store, new Run("structured").model("a", structured), true);
+    }
+
+    @Test
+    void redactedCorrelationIdDoesNotHideSiblingDrift() {
+        approve(new Run("old").model("a", value(1)));
+        var reader = withPolicy(Set.of("requestId"), Map.of());
+        var changed = parseValue("{\"requestId\":\"generated\",\"value\":2}");
+        checkModelDiff(reader, new Run("new").model("a", changed), true, INCOMPLETE_PAYLOAD);
+    }
+
+    @Test
+    void hiddenProfileLimitsComparisonToSharedSettingsAndVisibleModelLabels() {
+        approve(new Run("old").model("a", value(1)));
+        var reader = withPolicy(Set.of(), Map.of("mask", "effective-v1"));
+        var model = new Model("provider", "small", "effective-v1");
+        var extra = parseValue("{\"value\":1,\"temperature\":0.5}");
+        checkModelDiff(
+                reader,
+                new Run("extra").model("a", extra, model, 0, MODEL_RESPONSE),
+                false,
+                MODEL_METADATA_WITHHELD);
+        checkModelDiff(
+                reader,
+                new Run("changed").model("a", value(2), model, 0, MODEL_RESPONSE),
+                true,
+                MODEL_METADATA_WITHHELD);
+        var larger = new Model("provider", "large", "effective-v1");
+        checkModelDiff(
+                reader,
+                new Run("renamed").model("a", value(1), larger, 0, MODEL_RESPONSE),
+                true,
+                MODEL_METADATA_WITHHELD);
+    }
+
+    @Test
+    void matchingVisibleProfilesDetectAddedSettingsEvenWhenProviderIsHidden() {
+        var model = new Model("provider", "small", "effective-v1");
+        approve(new Run("old").model("a", value(1), model, 0, MODEL_RESPONSE));
+        var extra = parseValue("{\"value\":1,\"temperature\":0.5}");
+        checkModelDiff(store, new Run("visible").model("a", extra, model, 0, MODEL_RESPONSE), true);
+        var reader = withPolicy(Set.of(), Map.of("mask", "provider"));
+        checkModelDiff(
+                reader,
+                new Run("masked").model("a", extra, model, 0, MODEL_RESPONSE),
+                true,
+                MODEL_METADATA_WITHHELD);
     }
 
     @Test

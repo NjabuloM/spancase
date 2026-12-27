@@ -40,8 +40,8 @@ record PayloadDiff(
                 var y = b.fields().get(key);
                 if (category == BehaviorDiff.Category.MODEL_REQUEST_DRIFT
                         && CORRELATION.matcher(child).matches()
-                        && (x == null || x instanceof Scalar)
-                        && (y == null || y instanceof Scalar)) continue;
+                        && correlationLeaf(x)
+                        && correlationLeaf(y)) continue;
                 // A suppressed map key might be the apparently missing member.
                 if (x == null || y == null) {
                     // A newer adapter may expose settings the old profile never captured.
@@ -52,6 +52,14 @@ record PayloadDiff(
             return false;
         }
         return true;
+    }
+
+    // Privacy filtering can replace an ID with a marker. Never skip a retained container.
+    private static boolean correlationLeaf(Payload value) {
+        return value == null
+                || value instanceof Scalar
+                || value instanceof Redacted
+                || value instanceof Omitted;
     }
 
     private static Class<?> type(Scalar value) {

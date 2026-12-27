@@ -179,6 +179,12 @@ final class DiffEngine {
         return (!withheld || (a != null && b != null)) && !Objects.equals(a, b);
     }
 
+    private static boolean compatibleProfiles(Model a, Model b) {
+        if (!Objects.equals(a.inputProfile(), b.inputProfile())) return false;
+        // Two absent profiles establish legacy coverage only if neither could have been masked.
+        return a.inputProfile() != null || (!a.metadataWithheld() && !b.metadataWithheld());
+    }
+
     private void tool(ExecutionEvent left, ExecutionEvent right) {
         var name = ((Tool) left.target()).name();
         payload(
@@ -197,12 +203,12 @@ final class DiffEngine {
             boolean metadataChanged) {
         if (left.payload().availability() != CAPTURED || right.payload().availability() != CAPTURED)
             gap(category, left, right, INCOMPLETE_PAYLOAD);
-        boolean differentCoverage =
+        boolean sharedSettingsOnly =
                 left.target() instanceof Model a
                         && right.target() instanceof Model b
-                        && !Objects.equals(a.inputProfile(), b.inputProfile());
+                        && !compatibleProfiles(a, b);
         if (metadataChanged
-                || new PayloadDiff(category, paths, differentCoverage)
+                || new PayloadDiff(category, paths, sharedSettingsOnly)
                         .changed(left.payload(), right.payload())) change(category, left, right);
     }
 
