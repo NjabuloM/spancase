@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Run the public APIs as a consumer, with an isolated store for each demonstration. */
 class CustomerWorkflowTest {
@@ -111,6 +112,23 @@ class CustomerWorkflowTest {
         replay("v2", REVISED);
     }
 
+    @Test
+    void repeatedLookupFailsTheCountContract(@TempDir Path root) {
+        var execution =
+                InteractionPlan.live()
+                        .open(new RecordingStore(root, SCENARIO, SYNTHETIC), "repeat");
+        var run = live(execution, new LocalModel("42", "42"));
+        ask(run, REVISED);
+        var violations =
+                execution.verify(run, RULES).stream()
+                        .filter(result -> result.status() != ContractResult.Status.PASSED)
+                        .toList();
+        assertEquals(List.of("one-lookup"), violations.stream().map(ContractResult::id).toList());
+        var finding = violations.getFirst().findings().getFirst();
+        assertEquals(ContractResult.Code.TOO_MANY_CALLS, finding.code());
+        assertEquals(4L, finding.sequence());
+    }
+
     private void record(String candidate, String question, String id) {
         var executionId = "record-" + candidate;
         var capture = new LangChain4jCapture(SCENARIO, executionId, SYNTHETIC);
@@ -167,11 +185,19 @@ class CustomerWorkflowTest {
      * A deterministic two-turn model for CI. Only the name returned by the tool becomes the answer.
      */
     private static final class LocalModel implements ChatModel {
-        private final String id;
+        private final ToolExecutionRequest[] lookups;
         private int calls;
 
-        LocalModel(String id) {
-            this.id = id;
+        LocalModel(String... customerIds) {
+            lookups = new ToolExecutionRequest[customerIds.length];
+            for (int i = 0; i < customerIds.length; i++) {
+                lookups[i] =
+                        ToolExecutionRequest.builder()
+                                .id("call-" + (i + 1))
+                                .name(CustomerLookup.LOOKUP)
+                                .arguments("{\"customerId\":\"" + customerIds[i] + "\"}")
+                                .build();
+            }
         }
 
         @Override
@@ -179,13 +205,7 @@ class CustomerWorkflowTest {
             calls++;
             if (request.messages().getLast() instanceof ToolExecutionResultMessage result)
                 return ChatResponse.builder().aiMessage(AiMessage.from(result.text())).build();
-            var call =
-                    ToolExecutionRequest.builder()
-                            .id("call-1")
-                            .name(CustomerLookup.LOOKUP)
-                            .arguments("{\"customerId\":\"" + id + "\"}")
-                            .build();
-            return ChatResponse.builder().aiMessage(AiMessage.from(call)).build();
+            return ChatResponse.builder().aiMessage(AiMessage.from(lookups)).build();
         }
     }
 }

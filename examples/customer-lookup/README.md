@@ -37,6 +37,10 @@ For a small experiment, edit `REVISED` in `CustomerScenario` to equal `QUESTION`
 
 [CustomerLookupIT](src/test/java/example/lookup/CustomerLookupIT.java) checks the revised prompt using the same application, tool stub and contracts through `SpanCaseExtension.verify`. Normal builds exclude this test. It requires outbound HTTPS and a tool-capable OpenAI Chat Completions model. It sends the synthetic question, tool definition and conversation including stub results to OpenAI and may incur charges. Only run it with permission.
 
+The six contracts check tool selection, arguments, call counts and model and tool errors. The model can look up the right customer and still return the wrong name. If your application needs to guarantee the answer, add a deterministic check on the returned value or submit structured output for an [output contract](../../docs/behavioral-contracts.md).
+
+The example gives each lookup a position within its model turn. If the model requests two lookups in one response, the `one-lookup` contract reports `TOO_MANY_CALLS` on the second call. The directory is a stub, so both calls are safe to execute before evaluation.
+
 Supply `OPENAI_API_KEY` through a secret manager and set `SPANCASE_OPENAI_MODEL` in the test process environment. Select the test and explicitly opt in. On Windows replace `./mvnw` with `.\mvnw.cmd`.
 
 ```bash

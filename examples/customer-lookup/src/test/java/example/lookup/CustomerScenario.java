@@ -46,7 +46,8 @@ final class CustomerScenario {
     }
 
     static Operation lookup() {
-        return Operation.once("lookup");
+        // Let the one-lookup contract identify the first excess call.
+        return Operation.positional("lookup");
     }
 
     static LangChain4jScenario live(InteractionPlan.Execution execution, ChatModel model) {
