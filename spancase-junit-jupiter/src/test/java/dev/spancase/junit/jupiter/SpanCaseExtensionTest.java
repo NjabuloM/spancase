@@ -80,6 +80,16 @@ class SpanCaseExtensionTest {
     }
 
     private static final class Script implements ChatModel {
+        private final String customerId;
+
+        Script() {
+            this("42");
+        }
+
+        Script(String customerId) {
+            this.customerId = customerId;
+        }
+
         @Override
         public ChatResponse doChat(ChatRequest request) {
             if (request.messages().getLast() instanceof ToolExecutionResultMessage result)
@@ -90,7 +100,7 @@ class SpanCaseExtensionTest {
                                     ToolExecutionRequest.builder()
                                             .name("lookup_customer")
                                             .id("call")
-                                            .arguments("{\"customerId\":\"42\"}")
+                                            .arguments("{\"customerId\":\"" + customerId + "\"}")
                                             .build()))
                     .build();
         }
@@ -192,6 +202,19 @@ class SpanCaseExtensionTest {
             run.tool(() -> LOOKUP)
                     .execute(
                             request.toBuilder().arguments("{\"customerId\":\"43\"}").build(), null);
+        }
+    }
+
+    static class ChangedProposal extends Example {
+        @Test
+        void lookup(LangChain4jScenario run) {
+            var request =
+                    run.model(SpanCaseExtensionTest::turn)
+                            .chat(UserMessage.from("private prompt"))
+                            .aiMessage()
+                            .toolExecutionRequests()
+                            .getFirst();
+            assertEquals("Customer 43", run.tool(() -> LOOKUP).execute(request, null));
         }
     }
 
@@ -714,6 +737,92 @@ class SpanCaseExtensionTest {
                         .getMessage()
                         .contains("REPLAY_TOOL_MISMATCH"));
         assertArrayEquals(before, Files.readAllBytes(pointer));
+    }
+
+    @Test
+    void diffReportsDriftSeparatelyFromContractFailuresAndNeverPromotes() throws Exception {
+        launch(RecordLookup.class, record(), false);
+        store.update("first", of());
+        var pointer = root.resolve("lookup/baseline.json");
+        var original = Files.readAllBytes(pointer);
+        for (boolean prohibitLookup : List.of(false, true)) {
+            var rules =
+                    prohibitLookup
+                            ? of(prohibit("blocked", tool("lookup_customer")))
+                            : of(noToolErrors("safe"));
+            var extension =
+                    SpanCaseExtension.diff(
+                            store,
+                            rules,
+                            execution ->
+                                    LangChain4jScenario.builder(execution)
+                                            .liveModel(new Script("43"))
+                                            .stubbedTool((request, memory) -> "Customer 43")
+                                            .build());
+            var failure = launch(ChangedProposal.class, extension, prohibitLookup);
+            assertTrue(reports.getFirst().contains("mode=DIFF"));
+            assertTrue(reports.toString().contains("spancase.baseline=first"));
+            assertTrue(reports.toString().contains("spancase.change=ARGUMENT_DRIFT"));
+            assertTrue(reports.toString().contains("MISSING_INVOCATION"));
+            assertFalse(reports.toString().contains("customerId"));
+            assertFalse(reports.toString().contains("private"));
+            if (prohibitLookup) {
+                assertEquals(FAILED, failure.contractResults().getFirst().status());
+                assertFalse(failure.getMessage().contains("ARGUMENT_DRIFT"));
+            } else assertTrue(reports.toString().contains("safe PASSED"));
+            reports.stream()
+                    .filter(
+                            entry ->
+                                    entry.contains("spancase.change=")
+                                            || entry.contains("spancase.contract="))
+                    .forEach(System.out::println);
+        }
+        assertArrayEquals(original, Files.readAllBytes(pointer));
+        try (var recordings = Files.list(root.resolve("lookup/recordings"))) {
+            assertEquals(
+                    List.of("first"),
+                    recordings
+                            .filter(Files::isDirectory)
+                            .map(path -> path.getFileName().toString())
+                            .toList());
+        }
+    }
+
+    @Test
+    void diffRequiresApprovalBeforeBindingAndPreservesStrictRecordedToolMatching() {
+        var extension =
+                SpanCaseExtension.diff(
+                        store,
+                        InteractionPlan.baseline(Model.LIVE, Tool.RECORDED),
+                        of(),
+                        Normalization.NONE,
+                        execution ->
+                                LangChain4jScenario.builder(execution)
+                                        .liveModel(new Script())
+                                        .build());
+        assertTrue(
+                launch(ConfiguredLookup.class, extension, true)
+                        .getMessage()
+                        .contains("BASELINE_MISSING"));
+        assertFalse(Files.exists(root.resolve("lookup")));
+        launch(RecordLookup.class, record(), false);
+        store.update("first", of());
+        launch(ConfiguredLookup.class, extension, false);
+        assertTrue(reports.toString().contains("spancase.unavailable"));
+        assertTrue(reports.toString().contains("MISSING_OUTPUT"));
+        assertTrue(
+                launch(AlteredLookup.class, extension, true)
+                        .getMessage()
+                        .contains("REPLAY_TOOL_MISMATCH"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        SpanCaseExtension.diff(
+                                store,
+                                InteractionPlan.baseline(Model.RECORDED, Tool.DENY),
+                                of(),
+                                Normalization.NONE,
+                                execution -> fail("must not bind")));
     }
 
     @Test

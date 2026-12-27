@@ -129,6 +129,8 @@ The default store captures metadata only. Enable just the [categories and safe f
 
 ## Approve a baseline
 
+When a baseline already exists, [compare the sealed candidate](behavioral-diff.md#review-and-promote-a-candidate) before approving its replacement.
+
 After reviewing the candidate, run this explicit developer action separately from the test lifecycle, using the same store and current rules.
 
 ```java

@@ -239,17 +239,19 @@ As a developer, I want to run a live model with controlled tools and determinist
 
 ### SPAN-16 — Compare executions with approved baselines
 
+**Status: Complete.** See the [behavioural diff and candidate review guide](docs/behavioral-diff.md).
+
 As a developer, I want categorized behavioral diffs so that changes can be reviewed without treating every difference as a failure.
 
 **Depends on:** SPAN-10, SPAN-13, SPAN-15
 
 **Acceptance criteria**
 
-- Report added/missing invocations, order changes, argument/model-request drift, output structure, budgets and outcome changes.
-- Ignore configured volatile metadata in semantic comparison.
-- Compare available fields of `PARTIAL` objects, retain observed differences and report unavailable fields separately. Never infer complete equality from a subset of fields.
-- Keep diff results distinct from contract failures.
-- Require explicit promotion of an accepted candidate; show the source-control review path.
+- [x] Report added/missing invocations, order changes, argument/model-request drift, output structure, budgets and outcome changes.
+- [x] Ignore configured volatile metadata in semantic comparison.
+- [x] Compare available fields of `PARTIAL` objects, retain observed differences and report unavailable fields separately. Never infer complete equality from a subset of fields.
+- [x] Keep diff results distinct from contract failures.
+- [x] Require explicit promotion of an accepted candidate and show the source-control review path.
 
 ## Epic 6: Release readiness
 

@@ -172,6 +172,14 @@ public final class RecordingStore {
         return selectBaseline().recording();
     }
 
+    /** Review a sealed candidate against the approved recording without promoting it. */
+    public BehaviorDiff diff(String recordingId, Normalization normalization) {
+        var baseline = baselineRecording();
+        var candidate = load(recordingId);
+        return new DiffEngine(normalization)
+                .compare(baseline, candidate.events(), candidate.outcome());
+    }
+
     public ReplaySession replayBaseline(
             RequestMatcher.DriftPolicy drift, Normalization normalization) {
         return new ReplaySession(baselineRecording(), policy, drift, normalization);
