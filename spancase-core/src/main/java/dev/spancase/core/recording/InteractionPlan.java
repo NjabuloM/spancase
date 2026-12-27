@@ -120,7 +120,26 @@ public final class InteractionPlan {
             String executionId,
             RequestMatcher.DriftPolicy drift,
             Normalization normalization) {
-        return new Execution(store, executionId, drift, normalization);
+        return new Execution(store, executionId, drift, normalization, null);
+    }
+
+    /** Pin the approved baseline before the application or any model delegate runs. */
+    public Execution openDiff(
+            RecordingStore store, String executionId, Normalization normalization) {
+        if (model != Model.LIVE) throw new IllegalArgumentException("Diff requires a live model");
+        return new Execution(
+                store,
+                executionId,
+                RequestMatcher.DriftPolicy.WARN,
+                normalization,
+                store.baselineRecording());
+    }
+
+    /** Changes are observations. Only the independently evaluated contracts define violations. */
+    public record DiffResult(BehaviorDiff diff, List<ContractResult> contracts) {
+        public DiffResult {
+            contracts = List.copyOf(contracts);
+        }
     }
 
     /** A single use of the plan. A baseline is resolved once, before any calls. */
@@ -128,28 +147,40 @@ public final class InteractionPlan {
         private final RecordingStore store;
         private final String executionId;
         private final ReplaySession session;
+        private final Recording baseline;
+        private final Normalization normalization;
         private boolean bound;
 
         private Execution(
                 RecordingStore store,
                 String id,
                 RequestMatcher.DriftPolicy drift,
-                Normalization normalization) {
+                Normalization normalization,
+                Recording baseline) {
             this.store = Objects.requireNonNull(store);
+            this.baseline = baseline;
+            this.normalization = Objects.requireNonNull(normalization);
             if (store.policy().optionalLabel(id) == null)
                 throw new IllegalArgumentException("Invalid execution label");
             executionId = id;
             session =
                     usesRecording()
                             ? new ReplaySession(
-                                    fixture == null
-                                            ? store.baselineRecording()
-                                            : store.load(fixture),
+                                    replaySource(),
                                     store.policy(),
                                     drift,
                                     normalization,
                                     InteractionPlan.this)
                             : null;
+        }
+
+        private Recording replaySource() {
+            if (fixture != null) return store.load(fixture);
+            return baseline == null ? store.baselineRecording() : baseline;
+        }
+
+        public Optional<String> comparisonBaseline() {
+            return Optional.ofNullable(baseline).map(Recording::recordingId);
         }
 
         /** Adapters claim this execution once, after checking their required delegates. */
@@ -183,6 +214,21 @@ public final class InteractionPlan {
          * For contract evaluation on a diagnostic snapshot, use {@link Contracts#evaluate(List)}.
          */
         public List<ContractResult> verify(ScenarioRun run, Contracts contracts) {
+            return contracts.evaluate(finishLive(run, contracts));
+        }
+
+        /** Finish once and compare the same observations used for contract evaluation. */
+        public DiffResult diff(ScenarioRun run, Contracts contracts) {
+            if (baseline == null)
+                throw new IllegalStateException("Use openDiff before running the scenario");
+            var events = finishLive(run, contracts);
+            var diff =
+                    new DiffEngine(normalization)
+                            .compare(baseline, events, ExecutionEvent.Outcome.SUCCEEDED);
+            return new DiffResult(diff, contracts.evaluate(events));
+        }
+
+        private List<ExecutionEvent> finishLive(ScenarioRun run, Contracts contracts) {
             if (model != Model.LIVE)
                 throw new IllegalArgumentException("Verification requires a live model");
             contracts.validateLabels(policy());
@@ -205,7 +251,7 @@ public final class InteractionPlan {
                     throw new RequestMatcher.Failure(session.firstRejection().orElseThrow());
                 session.verifyComplete();
             }
-            return contracts.evaluate(events.stream().map(policy()::capture).toList());
+            return events.stream().map(policy()::capture).toList();
         }
     }
 }

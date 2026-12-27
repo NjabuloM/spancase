@@ -56,6 +56,8 @@ Contracts run **after** execution. A prohibition reports a violation after the c
 
 ## Verify a standalone run
 
+To compare live behaviour against an approved recording while evaluating the same rules, use [Diff](behavioral-diff.md#run-a-live-comparison).
+
 Open the plan once, build the scenario from that execution and call `execution.verify(run, rules)` after the application returns. Verification calls `run.finish()` for you, so a caught tool denial still invalidates the run. Inspect the returned results, including skips and unavailable evidence. Neither entry point creates a candidate or updates a baseline.
 
 Use `rules.evaluate(run.events())` only to inspect a snapshot. It can omit later interactions and skips the adapter's completion checks.

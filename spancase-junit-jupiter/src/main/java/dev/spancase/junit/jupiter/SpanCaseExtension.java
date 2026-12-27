@@ -54,18 +54,24 @@ public final class SpanCaseExtension
         }
     }
 
+    private enum Mode {
+        RUN,
+        VERIFY,
+        DIFF
+    }
+
     private record Run(
             RecordingStore store,
             InteractionPlan interactions,
             Contracts contracts,
-            boolean verify,
+            Mode mode,
             Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter)
             implements Plan {
         @Override
         public String describe(RequestMatcher.DriftPolicy drift) {
             boolean recordedModel = interactions.model() == InteractionPlan.Model.RECORDED;
             return "mode="
-                    + (verify ? "VERIFY" : recordedModel ? "REPLAY" : "LIVE")
+                    + (mode == Mode.RUN ? recordedModel ? "REPLAY" : "LIVE" : mode.name())
                     + " fixture="
                     + interactions
                             .fixture()
@@ -153,7 +159,7 @@ public final class SpanCaseExtension
             Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter) {
         interactions.fixture().ifPresent(store::validateRecordingId);
         return new SpanCaseExtension(
-                new Run(store, interactions, contracts, false, Objects.requireNonNull(adapter)));
+                new Run(store, interactions, contracts, Mode.RUN, Objects.requireNonNull(adapter)));
     }
 
     /** Verify live model behaviour with stubbed tools by default. */
@@ -177,7 +183,37 @@ public final class SpanCaseExtension
             throw new IllegalArgumentException("Verification requires a live model");
         interactions.fixture().ifPresent(store::validateRecordingId);
         return new SpanCaseExtension(
-                new Run(store, interactions, contracts, true, Objects.requireNonNull(adapter)));
+                new Run(
+                        store,
+                        interactions,
+                        contracts,
+                        Mode.VERIFY,
+                        Objects.requireNonNull(adapter)));
+    }
+
+    /** Compare a live model and stubbed tools with the approved baseline. */
+    public static SpanCaseExtension diff(
+            RecordingStore store,
+            Contracts contracts,
+            Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter) {
+        return diff(store, InteractionPlan.live(), contracts, Normalization.NONE, adapter);
+    }
+
+    /** Report changes separately from contracts. Diff neither records nor promotes. */
+    public static SpanCaseExtension diff(
+            RecordingStore store,
+            InteractionPlan interactions,
+            Contracts contracts,
+            Normalization normalization,
+            Function<InteractionPlan.Execution, ? extends ScenarioRun> adapter) {
+        if (interactions.model() != InteractionPlan.Model.LIVE)
+            throw new IllegalArgumentException("Diff requires a live model");
+        interactions.fixture().ifPresent(store::validateRecordingId);
+        return new SpanCaseExtension(
+                new Run(store, interactions, contracts, Mode.DIFF, Objects.requireNonNull(adapter)),
+                SkipPolicy.REPORT,
+                RequestMatcher.DriftPolicy.WARN,
+                Objects.requireNonNull(normalization));
     }
 
     public static SpanCaseExtension replay(
@@ -261,7 +297,15 @@ public final class SpanCaseExtension
                                                 candidate.tool()));
             } else {
                 var selected = (Run) plan;
-                execution = selected.interactions().open(store, id, drift, normalization);
+                execution =
+                        selected.mode() == Mode.DIFF
+                                ? selected.interactions().openDiff(store, id, normalization)
+                                : selected.interactions().open(store, id, drift, normalization);
+                execution
+                        .comparisonBaseline()
+                        .ifPresent(
+                                baseline ->
+                                        context.publishReportEntry("spancase.baseline", baseline));
                 var session = execution.replay().orElse(null);
                 if (session != null)
                     context.publishReportEntry(
@@ -339,7 +383,11 @@ public final class SpanCaseExtension
                                         active.finish(),
                                         RecordingStore.Storage.INLINE);
                 results = plan.contracts().evaluate(saved.events());
-            } else if (plan instanceof Run run && run.verify()) {
+            } else if (plan instanceof Run run && run.mode() == Mode.DIFF) {
+                var comparison = active.execution().diff(active, plan.contracts());
+                reportDiff(context, comparison.diff());
+                results = comparison.contracts();
+            } else if (plan instanceof Run run && run.mode() == Mode.VERIFY) {
                 results = active.execution().verify(active, plan.contracts());
             } else {
                 var events = active.finish();
@@ -380,5 +428,44 @@ public final class SpanCaseExtension
                             + String.join(" | ", violations)
                             + ". Review the indicated events, contract limits and permitted capture fields.",
                     results);
+    }
+
+    private static void reportDiff(ExtensionContext context, BehaviorDiff diff) {
+        context.publishReportEntry(
+                "spancase.diff",
+                "baseline="
+                        + diff.baselineId()
+                        + " changes="
+                        + diff.changes().size()
+                        + " unavailable="
+                        + diff.unavailable().size());
+        for (var change : diff.changes())
+            context.publishReportEntry(
+                    "spancase.change",
+                    change.category()
+                            + (change.kind() == null ? "" : " kind=" + change.kind())
+                            + sequences(change.baselineSequence(), change.currentSequence())
+                            + (change.before() == null
+                                    ? ""
+                                    : " before=" + change.before() + " after=" + change.after()));
+        for (var gap : diff.unavailable())
+            context.publishReportEntry(
+                    "spancase.unavailable",
+                    gap.category()
+                            + " "
+                            + gap.reason()
+                            + sequences(gap.baselineSequence(), gap.currentSequence())
+                            + (gap.baselineAvailability() == null
+                                    ? ""
+                                    : " baseline=" + gap.baselineAvailability())
+                            + (gap.currentAvailability() == null
+                                    ? ""
+                                    : " current=" + gap.currentAvailability())
+                            + ". Check capture settings, input coverage and timing.");
+    }
+
+    private static String sequences(Long baseline, Long current) {
+        return (baseline == null ? "" : " baselineSequence=" + baseline)
+                + (current == null ? "" : " currentSequence=" + current);
     }
 }

@@ -52,6 +52,10 @@ Use a live model with recorded lookups, replay model decisions with a stub, or d
 
 The [live verification example](docs/live-verification.md) accepts two different answers to a read-only customer lookup and catches a prohibited deletion even when the answer looks correct. The demo uses an in-memory provider transport and local tool stubs. A separate opt-in test runs the same checks against OpenAI.
 
+## Compare with an approved baseline
+
+The [behavioural diff example](docs/behavioral-diff.md) reports a changed customer ID and a missing model turn separately from contract failures. The guide shows how to review and explicitly promote a sealed candidate.
+
 ## Build
 
 Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the repository root. The first run downloads Maven 3.9.11 and build dependencies. The build targets Java 21 and needs no model credentials. Storage tests use temporary Git checkouts and child JVMs.
@@ -71,7 +75,7 @@ The [parent POM](pom.xml) manages versions for the `dev.spancase` modules. Each 
 
 | Module | Responsibility |
 |---|---|
-| [spancase-core](spancase-core/pom.xml) | Framework-neutral event, recording, replay and contract APIs |
+| [spancase-core](spancase-core/pom.xml) | Framework-neutral event, recording, replay, contract and behavioural comparison APIs |
 | [spancase-langchain4j](spancase-langchain4j/pom.xml) | LangChain4j capture, replay and independent model and tool strategies |
 | [spancase-junit-jupiter](spancase-junit-jupiter/pom.xml) | JUnit 5 scenario lifecycle, live verification and reporting |
 
