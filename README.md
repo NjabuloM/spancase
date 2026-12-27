@@ -6,6 +6,8 @@ SpanCase is a Java-first agent testing framework for deterministic replay, execu
 
 Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md), [recording storage and validation](docs/recording-storage.md), [request matching with drift reports](docs/request-matching.md) and [behavioural contracts](docs/behavioral-contracts.md). The LangChain4j adapter supports [capture](docs/langchain4j-capture.md) and [offline replay](docs/deterministic-replay.md) of sequential, non-streaming model and tool interactions. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
 
+**Preparing SpanCase 0.1.0.** The [release notes and compatibility statement](docs/releases/0.1.0.md) cover the supported versions, Maven coordinates and migration from development snapshots. Build from source using JDK 21 and the included Maven Wrapper.
+
 ## Quick start
 
 Run the [customer lookup workflow](examples/customer-lookup/README.md) from the repository root with Git and JDK 21. It records a synthetic conversation, replays it offline and checks a changed prompt against the approved baseline. The default run uses a deterministic local model and a stubbed directory. No API key is needed.
@@ -72,9 +74,10 @@ Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the reposit
 | Task | Linux or macOS | Windows PowerShell |
 |---|---|---|
 | Build and check all modules | `./mvnw verify` | `.\mvnw.cmd verify` |
+| Install the parent and libraries locally | `./mvnw clean install` | `.\mvnw.cmd clean install` |
 | Apply Java formatting | `./mvnw spotless:apply` | `.\mvnw.cmd spotless:apply` |
 
-[GitHub Actions](.github/workflows/build.yml) runs `verify` with Java 21 on Linux and Windows for pull requests and pushes to `main`. This includes the Maven Enforcer rules, compilation, tests, packaging and Spotless formatting checks. Java sources use UTF-8, LF and Google Java Format's AOSP style.
+[GitHub Actions](.github/workflows/build.yml) runs `clean install` with Java 21 on Linux and Windows for pull requests and pushes to `main`. This includes the Maven Enforcer rules, compilation, tests, packaging and Spotless formatting checks. CI also checks the JAR metadata and builds the example separately against the installed libraries. See the [release checklist](docs/releasing.md). Java sources use UTF-8, LF and Google Java Format's AOSP style.
 
 The full build runs the [customer workflow](examples/customer-lookup/README.md), [captures the reference agent](docs/langchain4j-capture.md#run-the-reference-agent) and independently replays the committed example. CI checks the workflow's JUnit report on both platforms.
 
@@ -92,4 +95,4 @@ Keep framework types out of core. Maven Enforcer checks direct and transitive de
 
 ## Licence
 
-SpanCase is licensed under the [Apache License, Version 2.0](LICENSE).
+SpanCase is licensed under the [Apache License, Version 2.0](LICENSE). The library JARs include the license and [NOTICE](NOTICE).
