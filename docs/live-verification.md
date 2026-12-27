@@ -51,8 +51,16 @@ Statically import the rule factories from `dev.spancase.core.contract.Contracts`
 Contracts run **after** execution. A prohibition reports a violation after the call has occurred. Use stubs for operations with side effects or `Tool.DENY` to reject every tool call at the boundary. A real tool requires explicit `Tool.LIVE` configuration and a live executor.
 
 - The [capture policy](recording-storage.md#configure-capture) controls available evidence. The example retains only tool arguments with the approved field `customerId`. Counts and prohibitions need only metadata.
-- JUnit reports `mode=VERIFY`, the selected strategies and each contract result. A run with no model call fails with `LIVE_MODEL_NOT_OBSERVED`. Missing required evidence fails with `CONTRACT_EVIDENCE_UNAVAILABLE` and preserves `NOT_EVALUATED`.
-- For standalone use, open the plan once, build the scenario from that execution and call `execution.verify(run.finish(), rules)`. Inspect the returned results, including skips and unavailable evidence. Neither entry point creates a candidate or updates a baseline.
+- JUnit reports `mode=VERIFY`, the selected strategies and each contract result. If no call reaches the model delegate, verification fails with `LIVE_MODEL_NOT_OBSERVED`. Request construction and parameter merging failures remain visible to contracts. A retry that reaches the delegate qualifies, even if the delegate throws a handled error or the capture policy hides its metadata.
+- Supply the current application's output through `ScenarioOutput.submit()` in JUnit. Custom adapters must give `FINAL_OUTPUT` events `LIVE` provenance. Recorded or stubbed output fails verification with `OUTPUT_BINDING_MISMATCH`. An output contract with missing or withheld evidence returns `NOT_EVALUATED` with `CONTRACT_EVIDENCE_UNAVAILABLE`.
+
+## Verify a standalone run
+
+Open the plan once, build the scenario from that execution and call `execution.verify(run, rules)` after the application returns. Verification calls `run.finish()` for you, so a caught tool denial still invalidates the run. Inspect the returned results, including skips and unavailable evidence. Neither entry point creates a candidate or updates a baseline.
+
+Use `rules.evaluate(run.events())` only to inspect a snapshot. It can omit later interactions and skips the adapter's completion checks.
+
+Custom adapters must reject invalid or incomplete runs in `finish()`. For a setup failure, use a model target with all three labels absent and `metadataWithheld=false`. When privacy rules remove model labels, preserve `metadataWithheld=true` so verification can distinguish a hidden target from an unresolved one.
 
 ## Opt in to an external provider
 

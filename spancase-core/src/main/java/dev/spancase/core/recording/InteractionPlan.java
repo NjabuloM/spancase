@@ -179,18 +179,26 @@ public final class InteractionPlan {
         }
 
         /**
-         * Evaluate a finished live run without publishing a recording. A prohibition alone must not
-         * turn a missing model call into successful live verification.
+         * Finish the adapter and verify the current live execution without publishing a recording.
+         * For contract evaluation on a diagnostic snapshot, use {@link Contracts#evaluate(List)}.
          */
-        public List<ContractResult> verify(List<ExecutionEvent> observations, Contracts contracts) {
+        public List<ContractResult> verify(ScenarioRun run, Contracts contracts) {
             if (model != Model.LIVE)
                 throw new IllegalArgumentException("Verification requires a live model");
             contracts.validateLabels(policy());
-            var events = List.copyOf(observations);
+            var events = List.copyOf(run.finish());
             EventSequence.validate(
                     events, executionId, new RecordingException.Context(scenarioId(), "verify", 0));
-            events.forEach(InteractionPlan.this::validateSource);
-            if (events.stream().noneMatch(event -> event.kind() == Kind.MODEL_REQUEST))
+            boolean modelInvoked = false;
+            for (var event : events) {
+                validateSource(event);
+                if (event.kind() == Kind.FINAL_OUTPUT && event.provenance() != Provenance.LIVE)
+                    throw new StrategyException(StrategyException.Code.OUTPUT_BINDING_MISMATCH);
+                if (event.kind() == Kind.MODEL_REQUEST
+                        && event.target() instanceof ExecutionEvent.Model target
+                        && !target.unresolved()) modelInvoked = true;
+            }
+            if (!modelInvoked)
                 throw new StrategyException(StrategyException.Code.LIVE_MODEL_NOT_OBSERVED);
             if (session != null) {
                 if (session.firstRejection().isPresent())

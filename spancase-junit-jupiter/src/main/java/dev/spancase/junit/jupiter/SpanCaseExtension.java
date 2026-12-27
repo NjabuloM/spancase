@@ -90,7 +90,12 @@ public final class SpanCaseExtension
             ScenarioRun run,
             InteractionPlan.Execution execution,
             ScenarioOutput output)
-            implements AutoCloseable, ExtensionContext.Store.CloseableResource {
+            implements ScenarioRun, AutoCloseable, ExtensionContext.Store.CloseableResource {
+        @Override
+        public List<ExecutionEvent> finish() {
+            return output.appendTo(run.finish());
+        }
+
         ReplaySession session() {
             return execution == null ? null : execution.replay().orElse(null);
         }
@@ -324,7 +329,6 @@ public final class SpanCaseExtension
     private void complete(ExtensionContext context, Active active) {
         List<ContractResult> results;
         try {
-            var events = active.output().appendTo(active.run().finish());
             if (plan instanceof Candidate candidate) {
                 var saved =
                         plan.store()
@@ -332,12 +336,13 @@ public final class SpanCaseExtension
                                         candidate.fixture(),
                                         active.executionId(),
                                         ExecutionEvent.Outcome.SUCCEEDED,
-                                        events,
+                                        active.finish(),
                                         RecordingStore.Storage.INLINE);
                 results = plan.contracts().evaluate(saved.events());
             } else if (plan instanceof Run run && run.verify()) {
-                results = active.execution().verify(events, plan.contracts());
+                results = active.execution().verify(active, plan.contracts());
             } else {
+                var events = active.finish();
                 var interactions = ((Run) plan).interactions();
                 for (var event : events) {
                     if (!active.executionId().equals(event.executionId())

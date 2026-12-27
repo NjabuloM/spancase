@@ -159,6 +159,14 @@ class SpanCaseExtensionTest {
         void empty(LangChain4jScenario run) {}
     }
 
+    static class CaughtSetupFailure extends Example {
+        @Test
+        void attempt(LangChain4jScenario run) {
+            var model = run.model(() -> Operation.once("turn"));
+            assertThrows(IllegalArgumentException.class, () -> model.chat(List.<ChatMessage>of()));
+        }
+    }
+
     static class CaughtDenial extends Example {
         @Test
         void reject(LangChain4jScenario run) {
@@ -672,6 +680,10 @@ class SpanCaseExtensionTest {
                                         .build());
         assertTrue(
                 launch(NoInvocation.class, extension, true)
+                        .getMessage()
+                        .contains("LIVE_MODEL_NOT_OBSERVED"));
+        assertTrue(
+                launch(CaughtSetupFailure.class, extension, true)
                         .getMessage()
                         .contains("LIVE_MODEL_NOT_OBSERVED"));
         assertFalse(Files.exists(root.resolve("lookup")));
