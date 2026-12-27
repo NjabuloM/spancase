@@ -5,6 +5,8 @@
 /pom.xml text eol=lf
 /spancase-*/pom.xml text eol=lf
 /spancase-*/src/**/java/**/*.java text eol=lf
+/examples/*/pom.xml text eol=lf
+/examples/*/src/**/java/**/*.java text eol=lf
 
 # Keep event streams byte-stable across checkouts.
 *.jsonl text eol=lf

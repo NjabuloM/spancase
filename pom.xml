@@ -23,6 +23,7 @@
         <module>spancase-core</module>
         <module>spancase-langchain4j</module>
         <module>spancase-junit-jupiter</module>
+        <module>examples/customer-lookup</module>
     </modules>
 
     <properties>

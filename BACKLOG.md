@@ -257,16 +257,18 @@ As a developer, I want categorized behavioral diffs so that changes can be revie
 
 ### SPAN-17 — Deliver the end-to-end reference workflow
 
+**Status: Complete.** See the [runnable customer workflow](examples/customer-lookup/README.md), [architecture](docs/architecture.md) and [security guide](docs/security.md).
+
 As an external Java developer, I want a runnable example covering the primary lifecycle so that I can evaluate SpanCase before adoption.
 
 **Depends on:** SPAN-11, SPAN-13, SPAN-15, SPAN-16
 
 **Acceptance criteria**
 
-- Demonstrate record, offline replay, live verification, categorized diff and explicit baseline update.
-- Include a quick start, Maven/CI example, architecture and security documentation.
-- State supported and deferred execution limits, including sequential/non-streaming scope.
-- Provide repository automation that builds the modules and runs the example checks.
+- [x] Demonstrate record, offline replay, live verification, categorized diff and explicit baseline update.
+- [x] Include a quick start, Maven/CI example, architecture and security documentation.
+- [x] State supported and deferred execution limits, including sequential/non-streaming scope.
+- [x] Provide repository automation that builds the modules and runs the example checks.
 
 ### SPAN-18 — Prepare the first versioned release
 

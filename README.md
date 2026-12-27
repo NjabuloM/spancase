@@ -8,33 +8,42 @@ Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-ev
 
 ## Quick start
 
-See SpanCase catch a wrong customer ID before the tool returns another customer's data. With Git and JDK 21 installed, run one command from the repository root. The demo needs no credentials, environment variables, external services or source edits.
+Run the [customer lookup workflow](examples/customer-lookup/README.md) from the repository root with Git and JDK 21. It records a synthetic conversation, replays it offline and checks a changed prompt against the approved baseline. The default run uses a deterministic local model and a stubbed directory. No API key is needed.
 
 **Linux or macOS**
 
 Make sure `unzip` is available on the first run. The Maven Wrapper uses it to extract the ZIP archive whose checksum is pinned in this repository.
 
 ```bash
-./mvnw -pl spancase-langchain4j -am "-Dtest=ReferenceAgentTest#demonstratesOfflineReplayAndToolMismatch" "-Dsurefire.failIfNoSpecifiedTests=false" test
+./mvnw -pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
 
 **Windows PowerShell**
 
 ```powershell
-.\mvnw.cmd -pl spancase-langchain4j -am "-Dtest=ReferenceAgentTest#demonstratesOfflineReplayAndToolMismatch" "-Dsurefire.failIfNoSpecifiedTests=false" test
+.\mvnw.cmd -pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
 
-The first run downloads Maven and any missing dependencies. Once cached, add `-o` before `-pl` to run Maven offline. Look for all three lines in the build output.
+The first run downloads Maven and any missing dependencies. Once cached, add `-o` before `-pl` to run Maven offline. Look for these lines in the build output.
 
 ```text
-RECORD      PASS  Two model turns and one customer lookup recorded
-REPLAY      PASS  All six events verified offline
-REGRESSION  PASS  Wrong customer ID rejected (REPLAY_TOOL_MISMATCH)
+RECORD  v1 saved as a candidate
+APPROVE Explicitly selected v1 as the first baseline
+REPLAY  v1 passed offline without model or tool delegates
+VERIFY  Revised prompt passed with a local model and stubbed tool
+DIFF    MODEL_REQUEST_DRIFT with all contracts passing
+REJECT  Wrong customer ID blocked, v1 still selected
+UPDATE  Explicitly approved the reviewed v2 candidate
+REPLAY  v2 passed offline without model or tool delegates
 ```
 
-The [runnable test](spancase-langchain4j/src/test/java/dev/spancase/langchain4j/ReferenceAgentTest.java) uses a scripted LangChain4j model and an in-process tool. It saves the recording in a temporary directory and replays it twice. The first replay returns `Customer 42`. In the second, the model still requests customer `42`, but the Java code forwards `43` to `lookup_customer`.
+**Why the build passes** — The revised prompt changes both model requests while preserving the lookup rules. A separate candidate requests the wrong customer. The test checks that SpanCase rejects that update and keeps the original baseline. Each run gets a fresh directory under `examples/customer-lookup/target/workflows/`.
 
-**The build passes because SpanCase rejects the wrong ID** before returning any recorded customer data. The test fails if the lookup succeeds or SpanCase reports a different error.
+See the [example walkthrough](examples/customer-lookup/README.md) for file inspection, external provider opt-in and Maven integration. Read the [architecture](docs/architecture.md) and [security guide](docs/security.md) before adapting it to your own data.
+
+## Catch a replay mismatch
+
+The [offline regression test](spancase-langchain4j/src/test/java/dev/spancase/langchain4j/ReferenceAgentTest.java) changes the customer ID after the recorded model has made its decision. The test checks for `REPLAY_TOOL_MISMATCH` before the tool returns another customer's data.
 
 Replay runs the Java orchestration and request matching again. Model decisions and tool results come from the recording, so replay cannot predict how a live model would answer a changed prompt. The adapter supports sequential, non-streaming calls. Inspect the [six-event example](spancase-langchain4j/src/test/resources/fixtures/lookup/recordings/example/events.jsonl) or read the [offline replay guide](docs/deterministic-replay.md).
 
@@ -67,7 +76,7 @@ Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the reposit
 
 [GitHub Actions](.github/workflows/build.yml) runs `verify` with Java 21 on Linux and Windows for pull requests and pushes to `main`. This includes the Maven Enforcer rules, compilation, tests, packaging and Spotless formatting checks. Java sources use UTF-8, LF and Google Java Format's AOSP style.
 
-The full build also [captures the reference agent](docs/langchain4j-capture.md#run-the-reference-agent) and independently replays the committed example.
+The full build runs the [customer workflow](examples/customer-lookup/README.md), [captures the reference agent](docs/langchain4j-capture.md#run-the-reference-agent) and independently replays the committed example. CI checks the workflow's JUnit report on both platforms.
 
 ## Modules
 
