@@ -13,6 +13,8 @@ Use this checklist on the exact commit proposed for a release. For the first ver
 
 Use JDK 21 and the repository wrapper from the root. Start with a fresh Maven repository on a clean runner. The install phase writes to the runner's local repository. It can download build dependencies. The standalone example then runs offline.
 
+The checker defaults to `~/.m2/repository`. For a custom repository, including one configured in `settings.xml`, pass the same `"-Dmaven.repo.local=<absolute path>"` immediately after the wrapper or `java` in all three commands.
+
 **Linux or macOS**
 
 ```bash
@@ -30,7 +32,7 @@ java scripts/CheckArtifacts.java 0.1.0
 ```
 
 - [ ] Check the [Linux and Windows jobs](../.github/workflows/build.yml) for the candidate SHA. Investigate skips and failures. Confirm the committed snapshot fixture still replays. The external provider tests are opt-in and can incur charges.
-- [ ] Check that Maven installed the parent POM and the three library JARs with their POMs. The customer example must be excluded from installation. The [artifact checker](../scripts/CheckArtifacts.java) compares embedded Maven coordinates, implementation version, license and notice with the checkout. It also checks the core recording producer version.
+- [ ] Check that Maven installed the parent POM and the three library JARs with their POMs. The customer example must be excluded from installation. The [artifact checker](../scripts/CheckArtifacts.java) compares each built JAR byte for byte with its installed copy. It also checks the embedded Maven coordinates, implementation version, license, notice and core recording producer version.
 - [ ] Confirm the standalone run uses the installed libraries. Inspect the Surefire report for `CustomerWorkflowTest` and the generated `v2` manifest beneath the example's `target/workflows` directory. Expect `producerVersion` of `0.1.0`, schema `1.1.0`, a rejected wrong-ID candidate and successful offline replay of the approved replacement.
 - [ ] Retain the commit, build URLs, OS, JDK and wrapper versions and any deviations with the release review. Review any performance claims using the method below.
 

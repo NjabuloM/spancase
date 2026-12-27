@@ -10,7 +10,7 @@ import java.util.jar.JarFile;
 import javax.xml.xpath.XPathFactory;
 import org.xml.sax.InputSource;
 
-/** Run from the repository root with JDK 21 after a clean Maven build. */
+/** Run from the repository root with JDK 21 after Maven clean install. */
 class CheckArtifacts {
     public static void main(String[] args) throws Exception {
         String version;
@@ -23,8 +23,21 @@ class CheckArtifacts {
         if (version.isBlank() || args.length > 1 || (args.length == 1 && !version.equals(args[0]))) {
             throw new IllegalStateException("Check the release version in pom.xml (" + version + ")");
         }
+        var defaultRepo = Path.of(System.getProperty("user.home"), ".m2", "repository");
+        var repository = Path.of(System.getProperty("maven.repo.local", defaultRepo.toString()));
         for (var module : List.of("spancase-core", "spancase-langchain4j", "spancase-junit-jupiter")) {
             var path = Path.of(module, "target", module + "-" + version + ".jar");
+            var installed = repository.resolve("dev/spancase")
+                    .resolve(module)
+                    .resolve(version)
+                    .resolve(path.getFileName());
+            if (!Files.isRegularFile(installed)) {
+                throw new IllegalStateException("Missing installed JAR " + installed);
+            }
+            long mismatch = Files.mismatch(path, installed);
+            if (mismatch != -1) {
+                throw new IllegalStateException(path + " differs from " + installed + " at byte " + mismatch);
+            }
             try (var jar = new JarFile(path.toFile())) {
                 var attributes = jar.getManifest().getMainAttributes();
                 require(version.equals(attributes.getValue("Implementation-Version")), path, "Implementation-Version");
