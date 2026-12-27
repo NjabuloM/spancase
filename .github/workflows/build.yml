@@ -23,9 +23,16 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Verify on Linux
+      - name: Verify libraries and customer workflow on Linux
         if: runner.os == 'Linux'
         run: ./mvnw --batch-mode --no-transfer-progress verify
-      - name: Verify on Windows
+      - name: Verify libraries and customer workflow on Windows
         if: runner.os == 'Windows'
         run: .\mvnw.cmd --batch-mode --no-transfer-progress verify
+      - name: Check that the reference workflow ran
+        shell: pwsh
+        run: |
+          $report = 'examples/customer-lookup/target/surefire-reports/TEST-example.lookup.CustomerWorkflowTest.xml'
+          [xml]$results = Get-Content -LiteralPath $report -Raw
+          $passed = $results.SelectSingleNode('/testsuite/testcase[@name="reviewPromptChange" and not(skipped or error or failure)]')
+          if ($null -eq $passed) { throw 'The customer workflow did not pass.' }

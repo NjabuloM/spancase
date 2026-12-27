@@ -1,6 +1,6 @@
 root = true
 
-[{pom.xml,spancase-*/pom.xml,spancase-*/src/*/java/**.java}]
+[{pom.xml,spancase-*/pom.xml,spancase-*/src/*/java/**.java,examples/*/pom.xml,examples/*/src/*/java/**.java}]
 charset = utf-8
 end_of_line = lf
 insert_final_newline = true
