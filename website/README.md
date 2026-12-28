@@ -1,0 +1,79 @@
+# Work on the SpanCase documentation
+
+The site uses VitePress. All commands below run in `website/`. Java builds run
+independently from the repository root. The site needs no JDK, Maven build,
+recordings, provider account or API key.
+
+## Install and edit
+
+Use Node.js 24 LTS and its bundled npm 11. CI reads the exact Node version
+from [`.nvmrc`](.nvmrc). With nvm on Linux or macOS, run `nvm install` here.
+On Windows, install the version in that file and use `npm.cmd` if PowerShell
+blocks the npm script.
+
+VitePress 1.6.4 requests Vite 5. The npm override pins Vite 6.4.6 to include
+the [development server fix](https://github.com/advisories/GHSA-p4f5-76q4-ffq7).
+Recheck the override when updating VitePress. Both servers bind to loopback.
+
+```sh
+npm ci
+npm run docs:dev
+```
+
+Open [the development server](http://127.0.0.1:5173/spancase/) or use the URL
+printed in the terminal if the port is busy. Edit [the homepage](src/index.md)
+or [the guide](src/guide/getting-started.md) and check the live update.
+Stop the server with Ctrl+C.
+
+## Build and preview
+
+```sh
+npm run docs:build
+npm run docs:preview
+```
+
+The build writes static HTML and assets to `.vitepress/dist/`. Preview serves
+the last build. Rebuild after edits or a change of base path. Keep the same
+`DOCS_BASE` for the build and preview. The [configuration](.vitepress/config.mjs)
+defaults to the GitHub Pages project path.
+
+| Base | Home | Nested guide | Local asset |
+|---|---|---|---|
+| Default | [/spancase/](http://127.0.0.1:4173/spancase/) | [Getting started](http://127.0.0.1:4173/spancase/guide/getting-started.html) | [Logo](http://127.0.0.1:4173/spancase/mark.svg) |
+| Root | [/](http://127.0.0.1:4173/) | [Getting started](http://127.0.0.1:4173/guide/getting-started.html) | [Logo](http://127.0.0.1:4173/mark.svg) |
+
+To preview the root path, stop the server and run the commands for your shell.
+
+**Linux or macOS**
+
+```sh
+DOCS_BASE=/ npm run docs:build
+DOCS_BASE=/ npm run docs:preview
+```
+
+**Windows PowerShell**
+
+```powershell
+$env:DOCS_BASE = '/'
+npm.cmd run docs:build
+npm.cmd run docs:preview
+# After stopping the server, restore the default for the next build.
+Remove-Item Env:DOCS_BASE
+```
+
+Open the guide directly and refresh it. Check the logo and the link back home.
+To exercise dead-link detection, temporarily add `[Missing](./missing-guide.md)`
+on its own line in `src/index.md`. The build must fail and identify the missing
+page. Remove the line and rebuild before committing.
+
+## Continuous integration
+
+The [documentation workflow](../.github/workflows/docs.yml) runs on every pull
+request and push to `main`. It installs from `package-lock.json`, checks the
+root build first and builds the project path last. Only a successful push build
+on `main` uploads `.vitepress/dist/` for Pages. Pull requests have read-only
+repository access and skip the upload and deployment.
+
+The deployment job is disabled until DOC-08. Only that job requests Pages and
+identity token write permissions. No Pages configuration is needed for preview.
+Keep dependencies, `.staging/`, VitePress cache and build output out of Git.
