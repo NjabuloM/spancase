@@ -3,6 +3,12 @@
 /spancase-*/target/
 /examples/*/target/
 
+# Documentation dependencies and generated files
+/website/node_modules/
+/website/.staging/
+/website/.vitepress/cache/
+/website/.vitepress/dist/
+
 # Local coordination file shared by SpanCase publishers.
 **/recordings/.spancase-publish.lock
 **/recordings/.stage-*/

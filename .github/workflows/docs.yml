@@ -1,0 +1,75 @@
+name: Documentation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: website/.nvmrc
+          package-manager-cache: false
+      - name: Generate the initial lockfile for review
+        run: npm install --package-lock-only --ignore-scripts --no-fund
+      - uses: actions/upload-artifact@v7
+        with:
+          name: initial-npm-lock
+          path: website/package-lock.json
+          retention-days: 1
+      - run: npm ci
+      - name: Check contributor commands and dead-link detection
+        run: |
+          node --version
+          npm --version
+          npm run docs:dev -- --host 127.0.0.1 --port 5173 &
+          curl --silent --show-error --fail --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:5173/spancase/guide/getting-started.html -o /dev/null
+          echo '[Missing guide](./missing-guide.md)' >> src/index.md
+          if npm run docs:build > "$RUNNER_TEMP/broken.log" 2>&1; then
+            echo 'Broken link was accepted'
+            exit 1
+          fi
+          grep -i 'missing-guide' "$RUNNER_TEMP/broken.log"
+          git restore -- src/index.md
+          npm run docs:build
+          npm run docs:preview -- --host 127.0.0.1 --port 4174 &
+          curl --silent --show-error --fail --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/spancase/guide/getting-started.html -o /dev/null
+      - name: Check a root deployment
+        env:
+          DOCS_BASE: /
+        run: npm run docs:build && bash scripts/check-preview.sh
+      - name: Build and check the GitHub Pages site
+        run: npm run docs:build && bash scripts/check-preview.sh
+      - name: Upload the checked site from main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/.vitepress/dist
+
+  deploy:
+    needs: build
+    # DOC-08 will remove the launch guard after the preflight checks.
+    if: false && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the artifact from this run
+        id: deployment
+        uses: actions/deploy-pages@v5
