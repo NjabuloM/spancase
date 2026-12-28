@@ -6,9 +6,18 @@ SpanCase is a Java-first agent testing framework for deterministic replay, execu
 
 Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-event-model.md), [recording storage and validation](docs/recording-storage.md), [request matching with drift reports](docs/request-matching.md) and [behavioural contracts](docs/behavioral-contracts.md). The LangChain4j adapter supports [capture](docs/langchain4j-capture.md) and [offline replay](docs/deterministic-replay.md) of sequential, non-streaming model and tool interactions. See the [specification](SPECIFICATION.md) and [backlog](BACKLOG.md) for details. The [framework interception spike](spikes/framework-interception/README.md) runs separately from the main build.
 
-**Preparing SpanCase 0.1.0.** The [release notes and compatibility statement](docs/releases/0.1.0.md) cover the supported versions, Maven coordinates and migration from development snapshots. Build from source using JDK 21 and the included Maven Wrapper.
+**Latest stable release — [SpanCase 0.1.0](https://github.com/NjabuloM/spancase/releases/tag/v0.1.0).** The [release notes](docs/releases/0.1.0.md) cover Maven coordinates, compatibility and migration. Development on `main` uses `0.2.0-SNAPSHOT`. Both versions write recording schema `1.1.0`.
 
 ## Quick start
+
+For the stable walkthrough, start from the released tag in a new directory.
+
+```sh
+git clone --branch v0.1.0 --depth 1 https://github.com/NjabuloM/spancase.git spancase-0.1.0
+cd spancase-0.1.0
+```
+
+To try the development build, use your checkout of `main` and skip the clone above.
 
 Run the [customer lookup workflow](examples/customer-lookup/README.md) from the repository root with Git and JDK 21. It records a synthetic conversation, replays it offline and checks a changed prompt against the approved baseline. The default run uses a deterministic local model and a stubbed directory. No API key is needed.
 
@@ -70,6 +79,8 @@ The [behavioural diff example](docs/behavioral-diff.md) reports a changed custom
 ## Build
 
 Install a JDK (21 or newer) and Git, then run the Maven Wrapper from the repository root. The first run downloads Maven 3.9.11 and build dependencies. The build targets Java 21 and needs no model credentials. Storage tests use temporary Git checkouts and child JVMs.
+
+The checkout determines which version `clean install` writes to your local Maven repository. Use [`v0.1.0`](#quick-start) for stable dependencies or `main` for `0.2.0-SNAPSHOT`. Set all [SpanCase dependencies](examples/customer-lookup/README.md#use-the-example-in-another-maven-project) in your project to the installed version.
 
 | Task | Linux or macOS | Windows PowerShell |
 |---|---|---|

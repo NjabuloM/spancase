@@ -7,7 +7,7 @@
 
     <groupId>dev.spancase</groupId>
     <artifactId>spancase-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>SpanCase</name>
@@ -32,7 +32,7 @@
          child.scm.url.inherit.append.path="false">
         <connection>scm:git:https://github.com/NjabuloM/spancase.git</connection>
         <developerConnection>scm:git:ssh://git@github.com/NjabuloM/spancase.git</developerConnection>
-        <tag>v${project.version}</tag>
+        <tag>HEAD</tag>
         <url>https://github.com/NjabuloM/spancase</url>
     </scm>
     <issueManagement>
