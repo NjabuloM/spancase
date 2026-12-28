@@ -62,6 +62,10 @@ Remove-Item Env:DOCS_BASE
 ```
 
 Open the guide directly and refresh it. Check the logo and the link back home.
+On Linux or macOS with Bash and curl, you can also stop the preview and run
+`bash scripts/check-preview.sh` after a build to repeat the CI checks on port
+4173. Set `DOCS_BASE=/` for that command if you built the root version.
+
 To exercise dead-link detection, temporarily add `[Missing](./missing-guide.md)`
 on its own line in `src/index.md`. The build must fail and identify the missing
 page. Remove the line and rebuild before committing.

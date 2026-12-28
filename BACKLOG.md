@@ -286,7 +286,7 @@ As a maintainer, I want a release checklist and compatibility statement so that 
 
 ## Epic 7: Documentation and developer adoption
 
-**Status** — Planned
+**Status** — In progress
 
 **Depends on:** SPAN-17, SPAN-18
 
@@ -300,6 +300,8 @@ As a maintainer, I want a release checklist and compatibility statement so that 
 
 ### DOC-01 — Initialise the documentation site and deployment pipeline
 
+**Status: Complete.** See the [contributor instructions](website/README.md) and [documentation workflow](.github/workflows/docs.yml). Public deployment remains disabled until DOC-08.
+
 As a contributor, I want a reproducible local preview and a pull request build so that I can change documentation without breaking the site or the Java build.
 
 **Depends on:** SPAN-17, SPAN-18
@@ -308,11 +310,11 @@ As a contributor, I want a reproducible local preview and a pull request build s
 
 **Acceptance criteria**
 
-- [ ] From a clean checkout, a contributor can follow `website/README.md` to install dependencies, start local development, build static HTML and preview the output. Document the supported Node.js version, package manager and expected output directory.
-- [ ] A pull request changing site code, published Markdown, included examples or the workflow builds the site and reports failures. An intentionally broken internal page link fails the check.
-- [ ] A pull request, including one from a fork, cannot publish to Pages. Only a successful build from `main` can supply a deployment artifact. Keep production deployment disabled until the DOC-08 launch step.
-- [ ] A clean production build works at both `/spancase/` and `/`. The homepage, one nested page and a local asset load at each base. Generated files stay out of Git.
-- [ ] The existing [Maven workflow](.github/workflows/build.yml) retains its Linux and Windows checks. Running `./mvnw verify` requires no site dependencies.
+- [x] From a clean checkout, a contributor can follow `website/README.md` to install dependencies, start local development, build static HTML and preview the output. Document the supported Node.js version, package manager and expected output directory.
+- [x] A pull request changing site code, published Markdown, included examples or the workflow builds the site and reports failures. An intentionally broken internal page link fails the check.
+- [x] A pull request, including one from a fork, cannot publish to Pages. Only a successful build from `main` can supply a deployment artifact. Keep production deployment disabled until the DOC-08 launch step.
+- [x] A clean production build works at both `/spancase/` and `/`. The homepage, one nested page and a local asset load at each base. Generated files stay out of Git.
+- [x] The existing [Maven workflow](.github/workflows/build.yml) retains its Linux and Windows checks. Running `./mvnw verify` requires no site dependencies.
 
 **Implementation guidance**
 

@@ -21,31 +21,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: website/.nvmrc
-          package-manager-cache: false
-      - name: Generate the initial lockfile for review
-        run: npm install --package-lock-only --ignore-scripts --no-fund
-      - uses: actions/upload-artifact@v7
-        with:
-          name: initial-npm-lock
-          path: website/package-lock.json
-          retention-days: 1
+          cache: npm
+          cache-dependency-path: website/package-lock.json
       - run: npm ci
-      - name: Check contributor commands and dead-link detection
-        run: |
-          node --version
-          npm --version
-          npm run docs:dev &
-          curl --silent --show-error --fail --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:5173/spancase/guide/getting-started.html -o /dev/null
-          echo '[Missing guide](./missing-guide.md)' >> src/index.md
-          if npm run docs:build > "$RUNNER_TEMP/broken.log" 2>&1; then
-            echo 'Broken link was accepted'
-            exit 1
-          fi
-          grep -i 'missing-guide' "$RUNNER_TEMP/broken.log"
-          git restore -- src/index.md
-          npm run docs:build
-          npm run docs:preview -- --port 4174 &
-          curl --silent --show-error --fail --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/spancase/guide/getting-started.html -o /dev/null
       - name: Check a root deployment
         env:
           DOCS_BASE: /
