@@ -14,6 +14,8 @@ blocks the npm script.
 VitePress 1.6.4 requests Vite 5. The npm override pins Vite 6.4.6 to include
 the [development server fix](https://github.com/advisories/GHSA-p4f5-76q4-ffq7).
 Recheck the override when updating VitePress. Both servers bind to loopback.
+Keep npm's optional dependencies enabled. The project uses platform binaries
+from the lockfile and disables dependency installation scripts in `.npmrc`.
 
 ```sh
 npm ci
@@ -62,8 +64,8 @@ Remove-Item Env:DOCS_BASE
 ```
 
 Open the guide directly and refresh it. Check the logo and the link back home.
-On Linux or macOS with Bash and curl, you can also stop the preview and run
-`bash scripts/check-preview.sh` after a build to repeat the CI checks on port
+You can also stop the preview and run `npm run docs:check` after a build
+to repeat the automated CI checks on port
 4173. Set `DOCS_BASE=/` for that command if you built the root version.
 
 To exercise dead-link detection, temporarily add `[Missing](./missing-guide.md)`
