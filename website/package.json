@@ -1,0 +1,24 @@
+{
+  "name": "spancase-docs",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x",
+    "npm": "11.x"
+  },
+  "packageManager": "npm@11.21.3",
+  "scripts": {
+    "docs:dev": "vitepress dev --host 127.0.0.1",
+    "docs:build": "vitepress build",
+    "docs:preview": "node scripts/preview.mjs",
+    "docs:check": "node scripts/preview.mjs --check"
+  },
+  "devDependencies": {
+    "parse5": "8.1.1",
+    "vite": "6.4.6",
+    "vitepress": "1.6.4"
+  },
+  "overrides": {
+    "vite": "$vite"
+  }
+}

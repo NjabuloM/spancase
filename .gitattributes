@@ -6,6 +6,7 @@
 /spancase-*/src/main/filtered-resources/** text eol=lf
 /.mvn/wrapper/maven-wrapper.properties text eol=lf
 /.github/workflows/*.yml text eol=lf
+/website/** text=auto eol=lf
 /pom.xml text eol=lf
 /spancase-*/pom.xml text eol=lf
 /spancase-*/src/**/java/**/*.java text eol=lf
