@@ -326,6 +326,8 @@ As a contributor, I want a reproducible local preview and a pull request build s
 
 ### DOC-02 — Establish the visual identity and reusable components
 
+**Status: Complete.** See the [theme components](website/.vitepress/theme/) and [authoring guide](website/README.md#use-the-theme).
+
 As a reader, I want clear navigation and readable test results so that I can distinguish what passed, what failed and what could not be evaluated.
 
 **Depends on:** DOC-01
@@ -334,10 +336,10 @@ As a reader, I want clear navigation and readable test results so that I can dis
 
 **Acceptance criteria**
 
-- [ ] The site has a consistent SpanCase wordmark, favicon, heading hierarchy, code styling and navigation across the homepage and guides.
-- [ ] Light and dark modes respect the initial system preference. A manual choice persists across navigation and refresh.
-- [ ] Pass, failure, skipped and insufficient-evidence states use readable text and distinct visual cues. A behavioural change can appear alongside a passing check. Colour alone never conveys the result.
-- [ ] A visitor can navigate by keyboard and copy a Java snippet or shell command without copying line numbers, prompts or decorative text. Long lines scroll inside their code block on a narrow screen.
+- [x] The site has a consistent SpanCase wordmark, favicon, heading hierarchy, code styling and navigation across the homepage and guides.
+- [x] Light and dark modes respect the initial system preference. A manual choice persists across navigation and refresh.
+- [x] Pass, failure, skipped and insufficient-evidence states use readable text and distinct visual cues. A behavioural change can appear alongside a passing check. Colour alone never conveys the result.
+- [x] A visitor can navigate by keyboard and copy a Java snippet or shell command without copying line numbers, prompts or decorative text. Long lines scroll inside their code block on a narrow screen.
 
 **Implementation guidance**
 
