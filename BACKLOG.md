@@ -578,6 +578,8 @@ As a developer using a phone, keyboard or assistive technology, I want to comple
 
 ### EX-01 — Establish the examples catalogue and implementation conventions
 
+**Status: Complete.** See the [examples catalogue](examples/README.md) and [contributor checklist](examples/CONTRIBUTING.md).
+
 As a Java developer evaluating SpanCase, I want to find a runnable example by the problem I need to solve so that I can try the relevant contract without reading the framework test suite.
 
 **Depends on:** SPAN-17, SPAN-18
@@ -586,11 +588,11 @@ As a Java developer evaluating SpanCase, I want to find a runnable example by th
 
 **Acceptance criteria**
 
-- [ ] The root [README](README.md) links to `examples/README.md`. The catalogue identifies customer lookup as the starting point and lists each available example by problem, difficulty, module, principal rule and expected finding. Each entry links to its walkthrough and executable test. Add entries as modules land.
-- [ ] A contributor can follow the documented module layout, dependency scopes, naming, synthetic data, verification and README conventions without importing another example's code or framework test sources.
-- [ ] The customer lookup entry links to both `reviewPromptChange` and `repeatedLookupFailsTheCountContract` in the [workflow test](examples/customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java). The guide explains why request drift can pass the contracts and why a second lookup fails `one-lookup`.
-- [ ] The documented Linux/macOS and PowerShell commands run the customer workflow with JDK 21 and the Maven Wrapper. Explain first-run downloads, cached offline use, the expected Surefire report and how to confirm the selected test ran.
-- [ ] The contributor checklist requires the applicable conventions below in every EX-02 through EX-06 PR. Existing customer lookup commands and its optional provider test continue to work.
+- [x] The root [README](README.md) links to `examples/README.md`. The catalogue identifies customer lookup as the starting point and lists each available example by problem, difficulty, module, principal rule and expected finding. Each entry links to its walkthrough and executable test. Add entries as modules land.
+- [x] A contributor can follow the documented module layout, dependency scopes, naming, synthetic data, verification and README conventions without importing another example's code or framework test sources.
+- [x] The customer lookup entry links to both `reviewPromptChange` and `repeatedLookupFailsTheCountContract` in the [workflow test](examples/customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java). The guide explains why request drift can pass the contracts and why a second lookup fails `one-lookup`.
+- [x] The documented Linux/macOS and PowerShell commands run the customer workflow with JDK 21 and the Maven Wrapper. Explain first-run downloads, cached offline use, the expected Surefire report and how to confirm the selected test ran.
+- [x] The contributor checklist requires the applicable conventions below in every EX-02 through EX-06 PR. Existing customer lookup commands and its optional provider test continue to work.
 
 **Implementation guidance**
 
