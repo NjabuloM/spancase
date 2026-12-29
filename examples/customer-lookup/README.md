@@ -18,7 +18,7 @@ The first run downloads Maven, plugins and dependencies. Once cached, add `-o` b
 
 Look for the final `REPLAY  v2` line and open the freshly written report at
 `examples/customer-lookup/target/surefire-reports/TEST-example.lookup.CustomerWorkflowTest.xml`.
-Find a `testcase` for each of `reviewPromptChange` and `repeatedLookupFailsTheCountContract`. Neither should contain a `skipped`, `failure` or `error` element. If you have old results, use `clean test` in place of `test` to start fresh. Cleaning also removes earlier workflow files.
+Find a `testcase` for each of `reviewPromptChange` and `repeatedLookupFailsTheCountContract(Path)`. Surefire includes `(Path)` for the temporary directory parameter. Neither case should contain a `skipped`, `failure` or `error` element. If you have old results, use `clean test` in place of `test` to start fresh. Cleaning also removes earlier workflow files.
 
 ## Follow one run
 

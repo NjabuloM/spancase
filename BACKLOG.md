@@ -776,6 +776,7 @@ As a maintainer, I want CI to demonstrate that each advertised scenario runs aga
 **Implementation guidance**
 
 - Extend the existing PowerShell step or use a small repository script with an explicit mapping of module path to Surefire suite and required method names. Compare its entries with the root `examples/` module list and catalogue links. Prefer stable, named JUnit methods for the checks. Avoid brittle console matching and fixed suite totals.
+- Match the actual Surefire case names. The customer regression currently appears as `repeatedLookupFailsTheCountContract(Path)` because JUnit injects a temporary directory.
 - For each module run the platform wrapper with `--batch-mode --no-transfer-progress --offline -f examples/<module>/pom.xml clean verify` after the reactor install. Check the exit status immediately, then parse the new XML before moving on. Never accept a stale reactor report. Keep the example projects' own install and deploy skips enabled.
 - Keep CI checks incremental. Run the root reactor from the first PR for each module and add the standalone verification for all six here. The default run never opts into external provider tests. Do not publish generated recordings as site assets or CI logs.
 - Reuse the DOC-05 source mapping and version setting. Validate local source paths on the appropriate revision. Keep website checking in the documentation workflow. Make link and navigation checks work before deployment without a custom domain.
