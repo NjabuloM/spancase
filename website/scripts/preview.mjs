@@ -27,12 +27,16 @@ async function checkSite(home) {
   const homeHtml = await read(home)
   const guideHtml = await read(guide)
   assert.ok(homeHtml.includes(`src="${base}mark.svg"`), 'Missing logo')
+  for (const status of ['PASSED', 'FAILED', 'SKIPPED', 'NOT_EVALUATED']) {
+    assert.ok(guideHtml.includes(`data-status="${status}"`), `Missing contract result: ${status}`)
+  }
   assert.match(guideHtml, /TOO_MANY_CALLS/)
   assert.match(await read(new URL('mark.svg', home)), /<svg/)
 
   const checked = new Set([home.href, guide.href])
   const guideLinks = new Set()
   for (const [source, html] of [[home, homeHtml], [guide, guideHtml]]) {
+    assert.ok(html.includes(`href="${base}mark.svg"`), `Missing favicon on ${source.pathname}`)
     for (const { href, section } of anchors(parse(html))) {
       const target = new URL(href, source)
       if (target.origin !== home.origin || target.protocol !== home.protocol) continue

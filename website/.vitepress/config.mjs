@@ -9,12 +9,14 @@ export default defineConfig({
   title: 'SpanCase',
   description: 'Test Java agents with LangChain4j and JUnit 5.',
   base,
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}mark.svg` }]],
   srcDir: 'src',
   ignoreDeadLinks: false,
   themeConfig: {
     logo: '/mark.svg',
     nav: [
       { text: 'Get started', link: '/guide/getting-started' },
+      { text: 'v0.1.0', link: 'https://github.com/NjabuloM/spancase/releases/tag/v0.1.0' },
       { text: 'GitHub', link: 'https://github.com/NjabuloM/spancase' }
     ]
   }
