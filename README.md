@@ -10,6 +10,8 @@ Core provides an immutable [execution event model](docs/ADR/ADR-001-execution-ev
 
 ## Quick start
 
+Start with customer lookup or use the [examples catalogue](examples/README.md) to find a test by the behaviour you want to check.
+
 For the stable walkthrough, start from the released tag in a new directory.
 
 ```sh

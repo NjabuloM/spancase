@@ -370,6 +370,7 @@ As a Java developer evaluating SpanCase, I want to see a failure my existing ans
 - Keep the existing “Agent Testing for Java. Record. Replay. Verify.” identity. Pair it with the short demonstration “Right answer. Wrong count.” Use the exact rule `count("one-lookup", tool(LOOKUP), 1, 1)` and explain the two bounds.
 - Initially link **Get started** to the tagged example walkthrough. Change it to the local guide in DOC-04. DOC-06 enhances the same example and preserves its static fallback.
 - Keep article authorship and long-form discussion on Hashnode. Link the project name, repository and release directly. Avoid unverified performance figures and adoption claims.
+- Follow up on [PR #21](https://github.com/NjabuloM/spancase/pull/21). Label abbreviated execution summaries with the total and visible event counts (for example, `6 events · 3 shown` for the original run). Make `ContractResult` report the unsupported status and list the permitted values when a contributor supplies an invalid status.
 
 **Verification** — Starting at the local preview, follow each primary link and locate the failing rule with scripts disabled. Show screenshots at 375 px and 1440 px.
 
@@ -553,7 +554,7 @@ As a developer using a phone, keyboard or assistive technology, I want to comple
 
 ## Epic 8: Executable examples and real-world scenarios
 
-**Status** — Planned
+**Status** — In progress
 
 **Depends on:** SPAN-17, SPAN-18. The website integration in EX-07 uses DOC-05.
 
