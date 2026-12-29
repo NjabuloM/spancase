@@ -64,13 +64,22 @@ Remove-Item Env:DOCS_BASE
 ```
 
 Open the guide directly and refresh it. Check the logo and the link back home.
-You can also stop the preview and run `npm run docs:check` after a build
-to repeat the automated CI checks on port
-4173. Set `DOCS_BASE=/` for that command if you built the root version.
+Stop the preview and run `npm run docs:check` to repeat the automated CI checks
+on port 4173. Set `DOCS_BASE=/` for that command if you built the root version.
+The check follows internal links on the rendered homepage and guide. Each
+destination must stay under the configured base and return HTTP 200. The hero
+and navigation must each link to the guide. External URLs and page fragments
+are outside this check.
 
 To exercise dead-link detection, temporarily add `[Missing](./missing-guide.md)`
 on its own line in `src/index.md`. The build must fail and identify the missing
-page. Remove the line and rebuild before committing.
+page. Remove the line before the next check.
+
+To test frontmatter links, change only the homepage hero's `Get started`
+destination to `/guide/missing-hero`. Leave the navigation intact. Run
+`npm run docs:build` and then `npm run docs:check`. The preview check should
+report a 404 for the missing guide. Restore the action and repeat both
+commands before committing.
 
 ## Continuous integration
 

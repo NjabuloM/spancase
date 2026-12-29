@@ -14,6 +14,7 @@
     "docs:check": "node scripts/preview.mjs --check"
   },
   "devDependencies": {
+    "parse5": "8.1.1",
     "vite": "6.4.6",
     "vitepress": "1.6.4"
   },
