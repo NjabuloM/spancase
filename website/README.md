@@ -81,6 +81,27 @@ destination to `/guide/missing-hero`. Leave the navigation intact. Run
 report a 404 for the missing guide. Restore the action and repeat both
 commands before committing.
 
+## Use the theme
+
+The [theme](.vitepress/theme/) extends VitePress. Use its navigation, fenced
+code blocks and appearance switch. The first visit follows the system theme.
+The switch saves the reader's preference. Keep commands free of shell prompts
+so the built-in copy button produces runnable text.
+
+Use the exact [contract status](../spancase-core/src/main/java/dev/spancase/core/contract/ContractResult.java)
+in Markdown. `ContractResult` supplies the icon and label for `PASSED`,
+`FAILED`, `SKIPPED` and `NOT_EVALUATED`. Use a separate `DiffLabel` for a
+change relative to a baseline. A passing result can still have a change.
+
+```md
+<ContractResult status="PASSED" /> <DiffLabel>Prompt changed</DiffLabel>
+```
+
+When editing the [theme styles](.vitepress/theme/style.css), check the homepage
+and guide in both modes at desktop and mobile widths. Tab to the links, theme
+switch and copy buttons. Use the arrow keys to switch shell tabs. Paste the
+examples into a plain-text editor and check the results in greyscale.
+
 ## Continuous integration
 
 The [documentation workflow](../.github/workflows/docs.yml) runs on every pull
