@@ -66,17 +66,23 @@ Remove-Item Env:DOCS_BASE
 Open the guide directly and refresh it. Check the logo and the link back home.
 Stop the preview and run `npm run docs:check` to repeat the automated CI checks
 on port 4173. Set `DOCS_BASE=/` for that command if you built the root version.
-The check reads the duplicate lookup example from the rendered HTML and
-follows internal links on the homepage and guide. Each internal destination
-must stay under the configured base and return HTTP 200. Navigation must
-reach the local guide. The check compares the two hero links with the tagged
-walkthrough and repository URLs without contacting external sites.
+The check verifies that the answer passes, the `one-lookup` contract fails
+and the explanation includes `TOO_MANY_CALLS`. It swaps the two badges in
+an in-memory copy of the rendered homepage and checks that verification fails.
+The generated files stay unchanged.
+
+The check follows internal links on the homepage and guide. Each internal
+destination must stay under the configured base and return HTTP 200. Both the
+navigation and the homepage resources must link to the local guide.
+The check compares the two hero links with the tagged walkthrough and
+repository URLs without contacting external sites.
 
 With JavaScript disabled, open the preview at 375 px and 1440 px. Confirm
 both calls, the returned name, the two check results and the count rule are
 readable. Follow **Get started** to the run commands and **View on GitHub**
-to the repository. Check the release, licence, Hashnode article and supported
-scope links, including their destination headings.
+to the repository. Open the local guide from the resources below the example
+without using the navigation menu. Check the release, licence, Hashnode
+article and supported scope links, including their destination headings.
 
 To exercise dead-link detection, temporarily add `[Missing](./missing-guide.md)`
 on its own line in `src/index.md`. The build must fail and identify the missing
