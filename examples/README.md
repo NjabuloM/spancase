@@ -1,0 +1,22 @@
+# SpanCase examples
+
+Start with **customer lookup**. A Java agent can return the right name even when it calls the directory twice. The example tests the answer and the calls separately, using a local model and a stubbed directory. You need no provider credentials.
+
+| Problem | Difficulty | Module and test | Principal rule | Expected finding |
+| --- | --- | --- | --- | --- |
+| [Did the agent look up the customer twice?](customer-lookup/README.md) | Beginner | [customer-lookup](customer-lookup/pom.xml) · [CustomerWorkflowTest](customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java) | `one-lookup` requires exactly one `lookup_customer` call | `TOO_MANY_CALLS` on the second call (event 4) |
+
+## Run customer lookup
+
+Use the [stable checkout](../README.md#quick-start) for `v0.1.0` or your checkout of `main` for development. Customer lookup is available in both. Follow the [JDK 21 and Maven Wrapper instructions](customer-lookup/README.md#run-from-the-repository-root) for your shell.
+
+Both JUnit cases should pass.
+
+1. [`reviewPromptChange`](customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java#L57) changes the wording on both model turns. The diff reports `MODEL_REQUEST_DRIFT` twice. The agent still looks up customer 42 once and all six contracts pass.
+2. [`repeatedLookupFailsTheCountContract`](customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java#L116) requests the same customer twice. The test passes when it catches the extra call and confirms that only `one-lookup` failed.
+
+See the [walkthrough](customer-lookup/README.md#follow-one-run) to inspect a recording and try a reversible change.
+
+## Add an example
+
+Follow the [contributor checklist](CONTRIBUTING.md). Add the catalogue entry in the same pull request as the runnable module.

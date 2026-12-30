@@ -370,6 +370,7 @@ As a Java developer evaluating SpanCase, I want to see a failure my existing ans
 - Keep the existing “Agent Testing for Java. Record. Replay. Verify.” identity. Pair it with the short demonstration “Right answer. Wrong count.” Use the exact rule `count("one-lookup", tool(LOOKUP), 1, 1)` and explain the two bounds.
 - Initially link **Get started** to the tagged example walkthrough. Change it to the local guide in DOC-04. DOC-06 enhances the same example and preserves its static fallback.
 - Keep article authorship and long-form discussion on Hashnode. Link the project name, repository and release directly. Avoid unverified performance figures and adoption claims.
+- Follow up on [PR #21](https://github.com/NjabuloM/spancase/pull/21). Label abbreviated execution summaries with the total and visible event counts (for example, `6 events · 3 shown` for the original run). Make `ContractResult` report the unsupported status and list the permitted values when a contributor supplies an invalid status.
 
 **Verification** — Starting at the local preview, follow each primary link and locate the failing rule with scripts disabled. Show screenshots at 375 px and 1440 px.
 
@@ -553,7 +554,7 @@ As a developer using a phone, keyboard or assistive technology, I want to comple
 
 ## Epic 8: Executable examples and real-world scenarios
 
-**Status** — Planned
+**Status** — In progress
 
 **Depends on:** SPAN-17, SPAN-18. The website integration in EX-07 uses DOC-05.
 
@@ -577,6 +578,8 @@ As a developer using a phone, keyboard or assistive technology, I want to comple
 
 ### EX-01 — Establish the examples catalogue and implementation conventions
 
+**Status: Complete.** See the [examples catalogue](examples/README.md) and [contributor checklist](examples/CONTRIBUTING.md).
+
 As a Java developer evaluating SpanCase, I want to find a runnable example by the problem I need to solve so that I can try the relevant contract without reading the framework test suite.
 
 **Depends on:** SPAN-17, SPAN-18
@@ -585,11 +588,11 @@ As a Java developer evaluating SpanCase, I want to find a runnable example by th
 
 **Acceptance criteria**
 
-- [ ] The root [README](README.md) links to `examples/README.md`. The catalogue identifies customer lookup as the starting point and lists each available example by problem, difficulty, module, principal rule and expected finding. Each entry links to its walkthrough and executable test. Add entries as modules land.
-- [ ] A contributor can follow the documented module layout, dependency scopes, naming, synthetic data, verification and README conventions without importing another example's code or framework test sources.
-- [ ] The customer lookup entry links to both `reviewPromptChange` and `repeatedLookupFailsTheCountContract` in the [workflow test](examples/customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java). The guide explains why request drift can pass the contracts and why a second lookup fails `one-lookup`.
-- [ ] The documented Linux/macOS and PowerShell commands run the customer workflow with JDK 21 and the Maven Wrapper. Explain first-run downloads, cached offline use, the expected Surefire report and how to confirm the selected test ran.
-- [ ] The contributor checklist requires the applicable conventions below in every EX-02 through EX-06 PR. Existing customer lookup commands and its optional provider test continue to work.
+- [x] The root [README](README.md) links to `examples/README.md`. The catalogue identifies customer lookup as the starting point and lists each available example by problem, difficulty, module, principal rule and expected finding. Each entry links to its walkthrough and executable test. Add entries as modules land.
+- [x] A contributor can follow the documented module layout, dependency scopes, naming, synthetic data, verification and README conventions without importing another example's code or framework test sources.
+- [x] The customer lookup entry links to both `reviewPromptChange` and `repeatedLookupFailsTheCountContract` in the [workflow test](examples/customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java). The guide explains why request drift can pass the contracts and why a second lookup fails `one-lookup`.
+- [x] The documented Linux/macOS and PowerShell commands run the customer workflow with JDK 21 and the Maven Wrapper. Explain first-run downloads, cached offline use, the expected Surefire report and how to confirm the selected test ran.
+- [x] The contributor checklist requires the applicable conventions below in every EX-02 through EX-06 PR. Existing customer lookup commands and its optional provider test continue to work.
 
 **Implementation guidance**
 
@@ -775,6 +778,7 @@ As a maintainer, I want CI to demonstrate that each advertised scenario runs aga
 **Implementation guidance**
 
 - Extend the existing PowerShell step or use a small repository script with an explicit mapping of module path to Surefire suite and required method names. Compare its entries with the root `examples/` module list and catalogue links. Prefer stable, named JUnit methods for the checks. Avoid brittle console matching and fixed suite totals.
+- Match the actual Surefire case names. The customer regression currently appears as `repeatedLookupFailsTheCountContract(Path)` because JUnit injects a temporary directory.
 - For each module run the platform wrapper with `--batch-mode --no-transfer-progress --offline -f examples/<module>/pom.xml clean verify` after the reactor install. Check the exit status immediately, then parse the new XML before moving on. Never accept a stale reactor report. Keep the example projects' own install and deploy skips enabled.
 - Keep CI checks incremental. Run the root reactor from the first PR for each module and add the standalone verification for all six here. The default run never opts into external provider tests. Do not publish generated recordings as site assets or CI logs.
 - Reuse the DOC-05 source mapping and version setting. Validate local source paths on the appropriate revision. Keep website checking in the documentation workflow. Make link and navigation checks work before deployment without a custom domain.

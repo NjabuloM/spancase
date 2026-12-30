@@ -14,7 +14,11 @@ Use JDK 21 and Git. On Linux or macOS the wrapper also needs `unzip` for the fir
 .\mvnw.cmd -pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
 
-The first invocation resolves Maven and dependencies. You can add `-o` once they are cached. The selector lets the upstream modules build without requiring the example test in each of them. Confirm `CustomerWorkflowTest` ran and look for the final `REPLAY  v2` line. If stale build output from another branch interferes, use `clean test` in place of `test`. Cleaning also removes earlier workflow files.
+The first run downloads Maven, plugins and dependencies. Once cached, add `-o` before `-pl` to repeat offline. The wrapper builds the example and its upstream modules. The Surefire flag lets those modules build without a matching test, so check that the selected class actually ran.
+
+Look for the final `REPLAY  v2` line and open the freshly written report at
+`examples/customer-lookup/target/surefire-reports/TEST-example.lookup.CustomerWorkflowTest.xml`.
+Find a `testcase` for each of `reviewPromptChange` and `repeatedLookupFailsTheCountContract(Path)`. Surefire includes `(Path)` for the temporary directory parameter. Neither case should contain a `skipped`, `failure` or `error` element. If you have old results, use `clean test` in place of `test` to start fresh. Cleaning also removes earlier workflow files.
 
 ## Follow one run
 
@@ -31,7 +35,15 @@ Read [CustomerLookup](src/main/java/example/lookup/CustomerLookup.java) for the 
 
 The example prints a `FILES` path relative to this module. Under `target/workflows/run-…/customer-lookup/` inspect `baseline.json` and each `recordings/<id>/manifest.json` and `events.jsonl`. The pointer should select `v2`. Compare the first requests in `v1` and `v2`, then the tool argument in `wrong-id`. Every invocation uses a fresh directory. The example never selects a shared fixture directory.
 
-For a small experiment, edit `REVISED` in `CustomerScenario` to equal `QUESTION` and rerun. The assertion expecting two changed requests will fail. Restore the revised wording to pass again. Replay supplies earlier decisions, so use a fresh model execution to investigate how wording changes affect decisions.
+## Compare a prompt change with a duplicate lookup
+
+In [`reviewPromptChange`](src/test/java/example/lookup/CustomerWorkflowTest.java#L57), the diff compares requests with the approved recording. The [six rules](src/test/java/example/lookup/CustomerScenario.java) check which tool ran, its arguments, call counts and errors. None requires identical prompt wording. Both requests can change while every rule still passes.
+
+In [`repeatedLookupFailsTheCountContract`](src/test/java/example/lookup/CustomerWorkflowTest.java#L116), the scripted model requests customer 42 twice in one response. The directory can return the same name both times. The rule `count("one-lookup", tool(LOOKUP), 1, 1)` allows exactly one call, so the second call triggers `TOO_MANY_CALLS` at event 4. JUnit passes because the test catches that finding and checks that no other rule failed.
+
+To see a red build, change `new LocalModel("42", "42")` in the duplicate lookup test to `new LocalModel("42")` and rerun. The assertion expecting a `one-lookup` violation now fails. Restore the second `"42"` and rerun to pass again.
+
+For a prompt experiment, edit `REVISED` in `CustomerScenario` to equal `QUESTION` and rerun. The assertion expecting two changed requests will fail. Restore the revised wording to pass again. Replay supplies earlier decisions, so use a fresh model execution to investigate how wording changes affect decisions.
 
 ## Verify with an external model
 
@@ -39,7 +51,7 @@ For a small experiment, edit `REVISED` in `CustomerScenario` to equal `QUESTION`
 
 The six contracts check tool selection, arguments, call counts and model and tool errors. The model can look up the right customer and still return the wrong name. If your application needs to guarantee the answer, add a deterministic check on the returned value or submit structured output for an [output contract](../../docs/behavioral-contracts.md).
 
-The example gives each lookup a position within its model turn. If the model requests two lookups in one response, the `one-lookup` contract reports `TOO_MANY_CALLS` on the second call. The directory is a stub, so both calls are safe to execute before evaluation.
+The example gives each lookup a position within its model turn. The stub can safely execute both calls before the count check detects a duplicate.
 
 Supply `OPENAI_API_KEY` through a secret manager and set `SPANCASE_OPENAI_MODEL` in the test process environment. Select the test and explicitly opt in. On Windows replace `./mvnw` with `.\mvnw.cmd`.
 
