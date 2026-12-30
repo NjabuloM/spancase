@@ -607,6 +607,8 @@ As a Java developer evaluating SpanCase, I want to find a runnable example by th
 
 ### EX-02 — Demonstrate refund prerequisites, duplicate calls and idempotency
 
+**Status: Complete.** See the [refund walkthrough](examples/refund-processing/README.md), [workflow tests](examples/refund-processing/src/test/java/example/refund/RefundWorkflowTest.java) and [payment stub tests](examples/refund-processing/src/test/java/example/refund/PaymentStubTest.java).
+
 As an engineer maintaining a refund agent, I want to detect a skipped eligibility check or a second refund attempt and determine whether money would have been refunded twice, even when the confirmation is correct.
 
 **Depends on:** EX-01, SPAN-12
@@ -615,13 +617,13 @@ As an engineer maintaining a refund agent, I want to detect a skipped eligibilit
 
 **Acceptance criteria**
 
-- [ ] `examples/refund-processing` follows EX-01. A scripted agent uses `get_order`, `check_refund_eligibility` and `issue_refund` for one synthetic full refund of ZAR 499.00. All tools use fresh in-memory state. The eligible path passes every rule, issues one receipt and records one refund for the expected order, currency and amount.
-- [ ] For each eligible case below, assert the same confirmation, the exact non-passing rule IDs and findings, and the number of attempts and committed refunds. A missing check and a late check remain distinguishable. The deletion stub records the attempt and leaves the order intact.
-- [ ] Issue the same refund twice with a stable idempotency key. The second invocation returns the original receipt. The ledger contains one refund. SpanCase still reports `TOO_MANY_CALLS` on the second invocation because this workflow permits only one submission.
-- [ ] Change only the second key. The same call-count finding appears, but the stub now issues two distinct receipts. Independent JUnit assertions detect the changed key and the duplicate ledger entry. The negative test verifies both defects.
-- [ ] In a separate stub test, reuse a key with a different amount or order. Reject the conflicting request, preserve the original entry and return the original receipt on a subsequent identical submission. A genuinely separate refund intent gets its own key.
-- [ ] An ineligible order produces a refusal and no refund attempt or ledger entry. A broken variant receives a negative decision and issues anyway. The ordering rule passes, `no-ineligible-refund` reports `PROHIBITED_CALL` at issuance and the ledger exposes the erroneous refund.
-- [ ] The README explains who checks eligibility, who supplies the key and who prevents duplicate effects. Contrast this strict submission limit with the bounded retries in EX-05. Explain why a post-run test cannot stop a payment.
+- [x] `examples/refund-processing` follows EX-01. A scripted agent uses `get_order`, `check_refund_eligibility` and `issue_refund` for one synthetic full refund of ZAR 499.00. All tools use fresh in-memory state. The eligible path passes every rule, issues one receipt and records one refund for the expected order, currency and amount.
+- [x] For each eligible case below, assert the same confirmation, the exact non-passing rule IDs and findings, and the number of attempts and committed refunds. A missing check and a late check remain distinguishable. The deletion stub records the attempt and leaves the order intact.
+- [x] Issue the same refund twice with a stable idempotency key. The second invocation returns the original receipt. The ledger contains one refund. SpanCase still reports `TOO_MANY_CALLS` on the second invocation because this workflow permits only one submission.
+- [x] Change only the second key. The same call-count finding appears, but the stub now issues two distinct receipts. Independent JUnit assertions detect the changed key and the duplicate ledger entry. The negative test verifies both defects.
+- [x] In a separate stub test, reuse a key with a different amount or order. Reject the conflicting request, preserve the original entry and return the original receipt on a subsequent identical submission. A genuinely separate refund intent gets its own key.
+- [x] An ineligible order produces a refusal and no refund attempt or ledger entry. A broken variant receives a negative decision and issues anyway. The ordering rule passes, `no-ineligible-refund` reports `PROHIBITED_CALL` at issuance and the ledger exposes the erroneous refund.
+- [x] The README explains who checks eligibility, who supplies the key and who prevents duplicate effects. Contrast this strict submission limit with the bounded retries in EX-05. Explain why a post-run test cannot stop a payment.
 
 **Implementation guidance**
 

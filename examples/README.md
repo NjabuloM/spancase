@@ -5,6 +5,7 @@ Start with **customer lookup**. A Java agent can return the right name even when
 | Problem | Difficulty | Module and test | Principal rule | Expected finding |
 | --- | --- | --- | --- | --- |
 | [Did the agent look up the customer twice?](customer-lookup/README.md) | Beginner | [customer-lookup](customer-lookup/pom.xml) · [CustomerWorkflowTest](customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java) | `one-lookup` requires exactly one `lookup_customer` call | `TOO_MANY_CALLS` on the second call (event 4) |
+| [Did two refund attempts pay twice?](refund-processing/README.md) | Intermediate | [refund-processing](refund-processing/pom.xml) · [RefundWorkflowTest](refund-processing/src/test/java/example/refund/RefundWorkflowTest.java) | `check-before-refund` and `single-refund` | `PREREQUISITE_MISSING` for early issuance or `TOO_MANY_CALLS` for a duplicate. Check the ledger for the actual effect. |
 
 ## Run customer lookup
 
@@ -16,6 +17,14 @@ Both JUnit cases should pass.
 2. [`repeatedLookupFailsTheCountContract`](customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java#L116) requests the same customer twice. The test passes when it catches the extra call and confirms that only `one-lookup` failed.
 
 See the [walkthrough](customer-lookup/README.md#follow-one-run) to inspect a recording and try a reversible change.
+
+## Run refund processing
+
+Use a [development checkout](https://github.com/NjabuloM/spancase/tree/main) containing `examples/refund-processing`. The `v0.1.0` tag predates this module. Follow the [refund walkthrough](refund-processing/README.md#run-from-the-repository-root) and compare three cases.
+
+1. [`eligibleOrderIsRefundedOnce`](refund-processing/src/test/java/example/refund/RefundWorkflowTest.java#L19) checks eligibility before issuing one refund.
+2. [`repeatedSubmissionFailsEvenWithOneRefund`](refund-processing/src/test/java/example/refund/RefundWorkflowTest.java#L47) catches a second submission even though the payment stub returns the first receipt.
+3. [`changedKeyCommitsTwoRefunds`](refund-processing/src/test/java/example/refund/RefundWorkflowTest.java#L60) gets the same confirmation and finding, but the stub records two refunds.
 
 ## Add an example
 
