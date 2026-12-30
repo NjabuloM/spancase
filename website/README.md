@@ -75,8 +75,10 @@ The check follows internal links on the homepage and guide. Each internal
 destination must stay under the configured base and return HTTP 200.
 Navigation and **Get started** must reach the local guide. The homepage
 resources link directly to its adoption section. The check verifies guide
-anchors, both shells' commands and the expected test outcomes in the rendered
-HTML. It runs without Maven or external services.
+anchors and reads each step's commands, Java edits and expected output from
+its rendered code blocks. It also repeats the duplicate lookup in an in-memory
+copy of the restore step and confirms that verification fails. It runs without
+Maven or external services.
 
 With JavaScript disabled, open the preview at 375 px and 1440 px. Confirm
 both calls, the returned name, the two check results and the count rule are
