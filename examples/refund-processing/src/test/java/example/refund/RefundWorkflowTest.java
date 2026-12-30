@@ -89,6 +89,18 @@ class RefundWorkflowTest {
     }
 
     @Test
+    void missingEligibilityBlocksSubmissionByDefault() {
+        var scenario = new RefundScenario(true);
+        var run = scenario.execute(ENFORCE, GET, ISSUE);
+        assertEquals("Refund refused", run.answer());
+        assertPayments(scenario.payments, 0, 0);
+        assertContracts(
+                run,
+                failure("eligibility-required", REQUIRED_CALL_MISSING, null),
+                failure("refund-required", REQUIRED_CALL_MISSING, null));
+    }
+
+    @Test
     void ineligibleOrderIsRefusedBeforeSubmission() {
         var scenario = new RefundScenario(false);
         var run = scenario.execute(ENFORCE, GET, CHECK, ISSUE);

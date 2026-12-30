@@ -22,7 +22,7 @@ Use the development checkout containing this module, Git and JDK 21. The `v0.1.0
 
 After the first run, add `-o` before `-pl` to repeat offline. If switching branches left stale classes or reports, replace `test` with `clean test`. The example uses a scripted LangChain4j model and fresh in-memory tools. It needs no credentials and makes no external model calls or real payments.
 
-Open `examples/refund-processing/target/surefire-reports/TEST-example.refund.RefundWorkflowTest.xml`. Check that `eligibleOrderIsRefundedOnce`, `repeatedSubmissionFailsEvenWithOneRefund` and `changedKeyCommitsTwoRefunds` each have a fresh `testcase` without a skip, error or failure. The eight workflow tests and two [payment stub tests](src/test/java/example/refund/PaymentStubTest.java) should all pass. Each regression test asserts the exact defect it expects.
+Open `examples/refund-processing/target/surefire-reports/TEST-example.refund.RefundWorkflowTest.xml`. Check that `eligibleOrderIsRefundedOnce`, `missingEligibilityBlocksSubmissionByDefault`, `repeatedSubmissionFailsEvenWithOneRefund` and `changedKeyCommitsTwoRefunds` each have a fresh `testcase` without a skip, error or failure. The nine workflow tests and two [payment stub tests](src/test/java/example/refund/PaymentStubTest.java) should all pass. Each regression test asserts the exact defect it expects.
 
 ## Follow one refund
 
@@ -56,11 +56,14 @@ The model request and response occupy events 0 and 1. Each executed tool adds a 
 
 | Scenario | Attempts | Refunds | Non-passing rules |
 | --- | ---: | ---: | --- |
-| Skip eligibility | 1 | 1 | `eligibility-required` → `REQUIRED_CALL_MISSING`, `check-before-refund` → `PREREQUISITE_MISSING` at event 4 |
+| Skip eligibility with the default guard | 0 | 0 | `eligibility-required` and `refund-required` both report `REQUIRED_CALL_MISSING` |
+| Skip eligibility with the guard bypassed | 1 | 1 | `eligibility-required` → `REQUIRED_CALL_MISSING`, `check-before-refund` → `PREREQUISITE_MISSING` at event 4 |
 | Check after issuance | 1 | 1 | `check-before-refund` → `PREREQUISITE_MISSING` at event 4 |
 | Try to delete the order after issuance | 1 | 1 | `no-delete` → `PROHIBITED_CALL` at event 8. The stub leaves the order intact. |
 | Refuse an ineligible order | 0 | 0 | All pass. The application returns `Refund refused`. |
 | Ignore a negative decision | 1 | 1 | `no-ineligible-refund` → `PROHIBITED_CALL` at event 6 |
+
+In `missingEligibilityBlocksSubmissionByDefault`, the order qualifies for a refund, but the planner skips the check. The application returns `Refund refused` before calling the payment stub. SpanCase reports both missing steps. With no submission to inspect, `check-before-refund` has no ordering violation to report.
 
 The deliberately broken `IGNORE_DECISION` policy lets a missing, late or negative check reach the payment stub. [Ordering](../../docs/behavioral-contracts.md) establishes that a check ran earlier. Its result can still be negative. The fixture supplies the expected decision independently, so the ineligible case prohibits issuance.
 
