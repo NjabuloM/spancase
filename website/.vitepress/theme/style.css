@@ -89,6 +89,14 @@
   overflow-x: auto;
 }
 
+/* Show both shells and keep linked headings clear of the fixed header. */
+@media (scripting: none) {
+  .VPLocalNav, .vp-code-group .tabs, .vp-doc [class*='language-'] > button.copy { display: none; }
+  .vp-doc :is(h1, h2, h3)[id] { scroll-margin-top: calc(var(--vp-nav-height) + 16px); }
+  .vp-code-group div[class*='language-'] { display: block; }
+  .vp-doc [class*='language-'] > span.lang { opacity: 1; }
+}
+
 /* Each outcome has an icon and a name, independent of colour. */
 .sc-label {
   display: inline-flex;

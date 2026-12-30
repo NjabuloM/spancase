@@ -378,6 +378,8 @@ As a Java developer evaluating SpanCase, I want to see a failure my existing ans
 
 ### DOC-04 — Guide a developer through the first passing and failing tests
 
+**Status: Complete.** See the [getting started guide](website/src/guide/getting-started.md) and [preview checks](website/scripts/preview.mjs).
+
 As a developer new to agent testing, I want to run a working example, deliberately break one rule and restore it so that I understand the failure before integrating SpanCase.
 
 **Depends on:** DOC-03, SPAN-17
@@ -386,11 +388,11 @@ As a developer new to agent testing, I want to run a working example, deliberate
 
 **Acceptance criteria**
 
-- [ ] The guide lists Git, JDK 21, the Maven Wrapper, first-run downloads and `unzip` on Linux and macOS. Give copyable commands for POSIX shells and Windows PowerShell. Pin the checkout to `v0.1.0`.
-- [ ] An unmodified checkout runs both `CustomerWorkflowTest` tests successfully with no provider credentials. Readers can identify the test count and final `REPLAY  v2` line. Document the cached offline rerun.
-- [ ] A one-line change in `reviewPromptChange()` triggers the `one-lookup` failure while the answer assertion still passes. Explain why the dedicated duplicate-call test stays green. Restoring the original line returns both tests to green.
-- [ ] Explain how to find `baseline.json`, `manifest.json` and `events.jsonl` under the printed `FILES` path. Show why the rejected candidate leaves `v1` selected and how explicit approval selects `v2`.
-- [ ] A separate adoption path covers local installation from source, test-scoped dependencies, supported versions and the next contract to write. Clearly separate the optional provider test, outbound data and potential charges.
+- [x] The guide lists Git, JDK 21, the Maven Wrapper, first-run downloads and `unzip` on Linux and macOS. Give copyable commands for POSIX shells and Windows PowerShell. Pin the checkout to `v0.1.0`.
+- [x] An unmodified checkout runs both `CustomerWorkflowTest` tests successfully with no provider credentials. Readers can identify the test count and final `REPLAY  v2` line. Document the cached offline rerun.
+- [x] A one-line change in `reviewPromptChange()` triggers the `one-lookup` failure while the answer assertion still passes. Explain why the dedicated duplicate-call test stays green. Restoring the original line returns both tests to green.
+- [x] Explain how to find `baseline.json`, `manifest.json` and `events.jsonl` under the printed `FILES` path. Show why the rejected candidate leaves `v1` selected and how explicit approval selects `v2`.
+- [x] A separate adoption path covers local installation from source, test-scoped dependencies, supported versions and the next contract to write. Clearly separate the optional provider test, outbound data and potential charges.
 
 **Implementation guidance**
 

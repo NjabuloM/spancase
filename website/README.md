@@ -72,16 +72,20 @@ an in-memory copy of the rendered homepage and checks that verification fails.
 The generated files stay unchanged.
 
 The check follows internal links on the homepage and guide. Each internal
-destination must stay under the configured base and return HTTP 200. Both the
-navigation and the homepage resources must link to the local guide.
-The check compares the two hero links with the tagged walkthrough and
-repository URLs without contacting external sites.
+destination must stay under the configured base and return HTTP 200.
+Navigation and **Get started** must reach the local guide. The homepage
+resources link directly to its adoption section. The check verifies guide
+anchors and reads each step's commands, Java edits and expected output from
+its rendered code blocks. It also repeats the duplicate lookup in an in-memory
+copy of the restore step and confirms that verification fails. It runs without
+Maven or external services.
 
 With JavaScript disabled, open the preview at 375 px and 1440 px. Confirm
 both calls, the returned name, the two check results and the count rule are
 readable. Follow **Get started** to the run commands and **View on GitHub**
-to the repository. Open the local guide from the resources below the example
-without using the navigation menu. Check the release, licence, Hashnode
+to the repository. Confirm both shells' commands are visible in the guide.
+Follow **Use SpanCase in your project** from the homepage resources without
+using the navigation menu. Check the release, licence, Hashnode
 article and supported scope links, including their destination headings.
 
 To exercise dead-link detection, temporarily add `[Missing](./missing-guide.md)`
@@ -93,6 +97,11 @@ destination to `/guide/missing-hero`. Leave the navigation intact. Run
 `npm run docs:build` and then `npm run docs:check`. The preview check should
 report a 404 for the missing guide. Restore the action and repeat both
 commands before committing.
+
+When changing the walkthrough, run the tagged example in a disposable clone.
+Check that both tests pass, the one-line edit fails only `reviewPromptChange()`
+and restoring the original line brings both back to green offline. Keep the
+test summaries in the PR and leave the repository example unchanged.
 
 ## Use the theme
 

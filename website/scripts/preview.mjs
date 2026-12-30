@@ -67,6 +67,65 @@ function checkReversedResults(html) {
   assert.throws(() => checkExample(copy), { code: 'ERR_ASSERTION', expected: 'PASSED', actual: 'FAILED' })
 }
 
+// Keep each snippet with its h2, including code tabs and nested subsections.
+function guideSections(guide) {
+  const sections = new Map()
+  let section
+  function visit(node) {
+    if (node.tagName === 'h2') {
+      section = []
+      sections.set(attr(node, 'id'), section)
+    } else if (section && (node.tagName === 'pre' || node.tagName === 'code')) {
+      section.push(node)
+      return
+    }
+    for (const child of node.childNodes ?? []) visit(child)
+  }
+  const content = findClass(guide, 'vp-doc')
+  assert.ok(content, 'Missing guide content')
+  visit(content)
+  return sections
+}
+
+function snippet(sections, step, language) {
+  const block = sections.get(step)?.find(node =>
+    node.tagName === 'pre' && hasClass(node.parentNode, `language-${language}`))
+  assert.ok(block, `Missing ${language} block in ${step}`)
+  return block
+}
+
+const run = '_1-run-both-tests'
+const fail = '_2-make-the-lookup-fail'
+const restore = '_3-restore-the-passing-run'
+
+function checkGuide(sections) {
+  const code = (step, language) => pageText(snippet(sections, step, language)).trim()
+  const clone = 'git clone --branch v0.1.0 --depth 1 https://github.com/NjabuloM/spancase.git'
+  const test = '-pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test'
+  for (const [shell, wrapper] of [['bash', './mvnw'], ['powershell', '.\\mvnw.cmd']]) {
+    assert.equal(code(run, shell), `${clone}\ncd spancase\n${wrapper} ${test}`, `Incorrect initial run for ${shell}`)
+    assert.equal(code(fail, shell), `${wrapper} -o ${test}`, `Incorrect offline run for ${shell}`)
+    assert.equal(code('use-spancase-in-your-project', shell), `${wrapper} clean install`, `Incorrect install for ${shell}`)
+  }
+  assert.match(code(run, 'text'), /^REPLAY  v2\b/m)
+  assert.match(code(run, 'text'), /Tests run: 2, Failures: 0, Errors: 0, Skipped: 0\b/)
+  assert.equal(code(fail, 'java'), 'var model = new LocalModel("42", "42");')
+  assert.match(code(fail, 'text'), /one-lookup ==> expected: <PASSED> but was: <FAILED>/)
+  assert.match(code(fail, 'text'), /Tests run: 2, Failures: 1, Errors: 0, Skipped: 0\b/)
+  assert.ok(sections.get(fail).some(node => pageText(node) === 'TOO_MANY_CALLS'),
+    'Missing duplicate lookup finding in the failure explanation')
+  assert.equal(code(restore, 'java'), 'var model = new LocalModel("42");', 'Restore exactly one lookup')
+}
+
+// Repeat the duplicate lookup in the restore step, leaving the original line in the prose.
+function checkBrokenRestoration(sections) {
+  const broken = new Map(sections)
+  const original = snippet(sections, restore, 'java')
+  const duplicate = snippet(sections, fail, 'java')
+  broken.set(restore, sections.get(restore).map(node => node === original ? duplicate : node))
+  assert.throws(() => checkGuide(broken), /Restore exactly one lookup/)
+}
+
 function* anchors(node, section) {
   if (node.tagName === 'nav') section = 'navigation'
   if (hasClass(node, 'VPHero')) section = 'hero'
@@ -92,26 +151,32 @@ async function checkSite(home) {
   const homeHtml = await read(home)
   const guideHtml = await read(guide)
   const homepage = parse(homeHtml)
+  const guidePage = parse(guideHtml)
   checkExample(homepage)
   checkReversedResults(homeHtml)
+  const sections = guideSections(guidePage)
+  checkGuide(sections)
+  checkBrokenRestoration(sections)
   assert.ok(homeHtml.includes(`src="${base}mark.svg"`), 'Missing logo')
   for (const status of ['PASSED', 'FAILED', 'SKIPPED', 'NOT_EVALUATED']) {
     assert.ok(guideHtml.includes(`data-status="${status}"`), `Missing contract result: ${status}`)
   }
-  assert.match(guideHtml, /TOO_MANY_CALLS/)
   assert.match(await read(new URL('mark.svg', home)), /<svg/)
 
   const checked = new Set([home.href, guide.href])
   const homeLinks = [...anchors(homepage)]
   const pages = [
     [home, homeHtml, homeLinks],
-    [guide, guideHtml, anchors(parse(guideHtml))]
+    [guide, guideHtml, anchors(guidePage)]
   ]
   for (const [source, html, pageLinks] of pages) {
     assert.ok(html.includes(`href="${base}mark.svg"`), `Missing favicon on ${source.pathname}`)
     for (const { href } of pageLinks) {
       const target = new URL(href, source)
       if (target.origin !== home.origin || target.protocol !== home.protocol) continue
+      if (target.pathname === guide.pathname && target.hash) {
+        assert.ok(guideHtml.includes(`id="${target.hash.slice(1)}"`), `Missing guide anchor for ${href}`)
+      }
       target.hash = ''
       assert.ok(target.pathname.startsWith(base), `${href} on ${source.pathname} escapes ${base}`)
       if (!checked.has(target.href)) {
@@ -120,13 +185,13 @@ async function checkSite(home) {
       }
     }
   }
-  for (const section of ['navigation', 'resources']) {
-    assert.ok(homeLinks.some(link => link.section === section && new URL(link.href, home).href === guide.href),
+  for (const [section, fragment] of [['navigation', ''], ['resources', '#use-spancase-in-your-project']]) {
+    assert.ok(homeLinks.some(link => link.section === section && new URL(link.href, home).href === guide.href + fragment),
       `Missing guide link in homepage ${section}`)
   }
   const repo = 'https://github.com/NjabuloM/spancase'
   const action = label => homeLinks.find(link => link.section === 'hero' && link.label === label)?.href
-  assert.equal(action('Get started'), `${repo}/blob/v0.1.0/examples/customer-lookup/README.md#run-from-the-repository-root`)
+  assert.equal(action('Get started'), guide.pathname)
   assert.equal(action('View on GitHub'), repo)
   console.log(`Verified static example, homepage actions, nested guide, internal links and logo at ${home.href}`)
 }

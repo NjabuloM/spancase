@@ -6,7 +6,7 @@ hero:
   actions:
     - theme: brand
       text: Get started
-      link: https://github.com/NjabuloM/spancase/blob/v0.1.0/examples/customer-lookup/README.md#run-from-the-repository-root
+      link: /guide/getting-started
     - theme: alt
       text: View on GitHub
       link: https://github.com/NjabuloM/spancase
@@ -23,7 +23,7 @@ features:
 
 <div class="sc-resources">
 
-[Read the getting started guide](./guide/getting-started.md)
+[Use SpanCase in your project](./guide/getting-started.md#use-spancase-in-your-project)
 
 [Read the article on Hashnode](https://njabulo.hashnode.dev/your-ai-agent-got-the-right-answer-would-your-test-catch-a-duplicate-tool-call)
 
