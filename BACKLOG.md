@@ -351,6 +351,8 @@ As a reader, I want clear navigation and readable test results so that I can dis
 
 ### DOC-03 — Build a homepage that demonstrates the problem
 
+**Status: Complete.** See the [homepage](website/src/index.md), [duplicate lookup example](website/.vitepress/theme/Layout.vue) and [preview checks](website/scripts/preview.mjs).
+
 As a Java developer evaluating SpanCase, I want to see a failure my existing answer assertion could miss so that I can judge whether to try the framework.
 
 **Depends on:** DOC-02
@@ -359,11 +361,11 @@ As a Java developer evaluating SpanCase, I want to see a failure my existing ans
 
 **Acceptance criteria**
 
-- [ ] The first screen identifies SpanCase as a Java agent testing framework, names LangChain4j and JUnit 5, and offers **Get started** and **View on GitHub**. Display the supported release and Apache-2.0 licence.
-- [ ] A static example shows `Example Customer` returned after two `lookup_customer` calls. The answer assertion passes and the `one-lookup` contract fails. Explain what the two checks measure.
-- [ ] Briefly explain Record, Replay, Verify and Diff. State that replay uses earlier decisions, a fresh run can vary, and a difference can coexist with passing contracts.
-- [ ] Link the [customer example](examples/customer-lookup/README.md), published article, release and supported scope. Visitors can reach runnable instructions in one click. Navigation has no empty destinations.
-- [ ] The headline, example, primary links and introductory text remain readable with JavaScript disabled.
+- [x] The first screen identifies SpanCase as a Java agent testing framework, names LangChain4j and JUnit 5, and offers **Get started** and **View on GitHub**. Display the supported release and Apache-2.0 licence.
+- [x] A static example shows `Example Customer` returned after two `lookup_customer` calls. The answer assertion passes and the `one-lookup` contract fails. Explain what the two checks measure.
+- [x] Briefly explain Record, Replay, Verify and Diff. State that replay uses earlier decisions, a fresh run can vary, and a difference can coexist with passing contracts.
+- [x] Link the [customer example](examples/customer-lookup/README.md), published article, release and supported scope. Visitors can reach runnable instructions in one click. Navigation has no empty destinations.
+- [x] The headline, example, primary links and introductory text remain readable with JavaScript disabled.
 
 **Implementation guidance**
 
