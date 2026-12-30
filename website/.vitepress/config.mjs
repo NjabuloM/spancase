@@ -15,7 +15,7 @@ export default defineConfig({
   themeConfig: {
     logo: '/mark.svg',
     nav: [
-      { text: 'Get started', link: '/guide/getting-started' },
+      { text: 'Guide', link: '/guide/getting-started' },
       { text: 'v0.1.0', link: 'https://github.com/NjabuloM/spancase/releases/tag/v0.1.0' },
       { text: 'GitHub', link: 'https://github.com/NjabuloM/spancase' }
     ]
