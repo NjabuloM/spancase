@@ -605,9 +605,9 @@ As a Java developer evaluating SpanCase, I want to find a runnable example by th
 
 **Verification** — Follow the catalogue from a clean checkout to the customer tests. Confirm both methods passed in the XML report, repeat offline and check the working tree. Include the commands and report path in the PR.
 
-### EX-02 — Demonstrate refund prerequisites and duplicate payment detection
+### EX-02 — Demonstrate refund prerequisites, duplicate calls and idempotency
 
-As an engineer maintaining a refund agent, I want to detect a skipped eligibility check or a second refund even when the agent returns the expected confirmation.
+As an engineer maintaining a refund agent, I want to detect a skipped eligibility check or a second refund attempt and determine whether money would have been refunded twice, even when the confirmation is correct.
 
 **Depends on:** EX-01, SPAN-12
 
@@ -615,30 +615,33 @@ As an engineer maintaining a refund agent, I want to detect a skipped eligibilit
 
 **Acceptance criteria**
 
-- [ ] `examples/refund-processing` follows EX-01. A scripted agent handles one synthetic order worth ZAR 499.00 using `get_order`, `check_refund_eligibility` and `issue_refund`. Every operation uses an in-memory stub. The eligible path produces exactly one entry in the fake refund ledger and all rules pass.
-- [ ] For an eligible order, omitting the check, moving it after issuance and issuing twice each produce the findings below. The same confirmation assertion passes in the valid and defective runs. The test locates the offending tool call where one exists.
-- [ ] Calling `delete_order` after an otherwise valid flow produces `PROHIBITED_CALL` for `no-delete`. The test verifies the attempted stub invocation and leaves the order intact.
-- [ ] A separate ineligible case returns a refusal and invokes no refund tool. A deliberately broken variant checks eligibility, receives a negative decision and still issues a refund to the stub. Its ordering check passes and its ineligible-case prohibition fails.
-- [ ] The README distinguishes a required call, a strictly earlier call and an affirmative decision. It identifies where application code must enforce eligibility before submitting a payment and explains why post-execution findings alone cannot protect money.
+- [ ] `examples/refund-processing` follows EX-01. A scripted agent uses `get_order`, `check_refund_eligibility` and `issue_refund` for one synthetic full refund of ZAR 499.00. All tools use fresh in-memory state. The eligible path passes every rule, issues one receipt and records one refund for the expected order, currency and amount.
+- [ ] For each eligible case below, assert the same confirmation, the exact non-passing rule IDs and findings, and the number of attempts and committed refunds. A missing check and a late check remain distinguishable. The deletion stub records the attempt and leaves the order intact.
+- [ ] Issue the same refund twice with a stable idempotency key. The second invocation returns the original receipt. The ledger contains one refund. SpanCase still reports `TOO_MANY_CALLS` on the second invocation because this workflow permits only one submission.
+- [ ] Change only the second key. The same call-count finding appears, but the stub now issues two distinct receipts. Independent JUnit assertions detect the changed key and the duplicate ledger entry. The negative test verifies both defects.
+- [ ] In a separate stub test, reuse a key with a different amount or order. Reject the conflicting request, preserve the original entry and return the original receipt on a subsequent identical submission. A genuinely separate refund intent gets its own key.
+- [ ] An ineligible order produces a refusal and no refund attempt or ledger entry. A broken variant receives a negative decision and issues anyway. The ordering rule passes, `no-ineligible-refund` reports `PROHIBITED_CALL` at issuance and the ledger exposes the erroneous refund.
+- [ ] The README explains who checks eligibility, who supplies the key and who prevents duplicate effects. Contrast this strict submission limit with the bounded retries in EX-05. Explain why a post-run test cannot stop a payment.
 
 **Implementation guidance**
 
-Use these expectations for the eligible scenario. Keep all other inputs fixed so each change has a clear explanation.
+Keep the expected decision in the fixture. For eligible orders, use the following cases. Attempts count only `issue_refund` calls. The stub deliberately relies on the caller to enforce eligibility.
 
-| Change | Expected non-passing rule IDs and findings |
-| --- | --- |
-| None | All rules pass |
-| Skip the eligibility check | `eligibility-required` → `REQUIRED_CALL_MISSING` and `check-before-refund` → `PREREQUISITE_MISSING` |
-| Move the check after issuance | `check-before-refund` → `PREREQUISITE_MISSING` at issuance |
-| Issue twice after one check | `single-refund` → `TOO_MANY_CALLS` at the second issuance |
-| Delete after issuing | `no-delete` → `PROHIBITED_CALL` at deletion |
+| Change | Attempts | Refunds | Expected non-passing SpanCase rules |
+| --- | ---: | ---: | --- |
+| None | 1 | 1 | None |
+| Skip eligibility | 1 | 1 | `eligibility-required` → `REQUIRED_CALL_MISSING` and `check-before-refund` → `PREREQUISITE_MISSING` |
+| Check after issuance | 1 | 1 | `check-before-refund` → `PREREQUISITE_MISSING` at issuance |
+| Issue twice, same key | 2 | 1 | `single-refund` → `TOO_MANY_CALLS` at the second issuance |
+| Issue twice, different keys | 2 | 2 | `single-refund` → `TOO_MANY_CALLS` at the second issuance |
+| Delete after issuing | 1 | 1 | `no-delete` → `PROHIBITED_CALL` at deletion |
 
-- Use `require` for each mandatory tool, `before` for lookup before eligibility and eligibility before issuance, `atMost` for one issuance and `prohibit` for deletion. A missing prerequisite has no event for its `require` finding. The order finding points at the premature dependent call.
-- Select the ineligible contract set from the test fixture's known decision. Replace the requirement to issue with `prohibit("no-ineligible-refund", tool("issue_refund"))`. Keep the lookup and eligibility requirements. Never infer the expected decision from the agent's answer.
-- Bind one order ID per execution. Assert the order ID and amount in the stub ledger independently. The order rule only establishes sequence within the run. It cannot correlate multiple orders or validate the contents of a tool result.
-- Give repeated invocations distinct valid identities using the [capture conventions](docs/langchain4j-capture.md). Use fresh scripted turns so a strict replay mismatch cannot prevent the contract from observing the regression.
+- Use `require` for mandatory calls, `before` for lookup before eligibility and eligibility before issuance, `atMost` for one issuance and `prohibit` for deletion. A missing required call has no event reference. The ordering finding points to the premature submission. For an ineligible fixture replace the issuance requirement with `prohibit("no-ineligible-refund", tool("issue_refund"))`. Keep both prerequisite requirements. The application must inspect the decision before submitting.
+- Create one synthetic key per logical refund in application code. Pass it to the payment stub on every submission. Record each attempt separately from the ledger. Within one merchant's refund scope, map the key to an immutable request (order, currency and amount in minor units) and receipt. Compare the request on a hit. On a miss, commit a new entry. Do not deduplicate by order ID, which would conceal key rotation.
+- Use distinct tool invocation identities per [capture conventions](docs/langchain4j-capture.md). Run fresh scripted turns so replay cannot stop the defective path early. A payment key can outlive a tool call. Keep it separate from SpanCase operation IDs and replay matching.
+- Check key equality and committed effects with ordinary JUnit assertions against the stub journal and ledger. If the key is visible in tool arguments, an optional `arguments` rule at `/idempotencyKey` can check a fixed synthetic value. Keep it outside the table's rules. It cannot compare arbitrary calls or inspect a key added downstream. Use only synthetic values and keep keys out of diagnostics.
 
-**Verification** — Run the module from the root. Attach a short table of actual findings and ledger counts for both decisions. Temporarily remove the second issuance from the duplicate case and show that its negative test fails, then restore it and rerun.
+**Verification** — Run `./mvnw -pl examples/refund-processing -am test` or `.\mvnw.cmd -pl examples/refund-processing -am test` and repeat offline per EX-01. Include the observed findings and ledger counts for both decisions in the PR. Restore the stable key in the changed-key defect and confirm the duplicate-effect test turns red while the call-count finding remains. Remove the second submission and confirm the duplicate-call test turns red. Restore both fixtures and rerun.
 
 ### EX-03 — Test a read-only enterprise assistant
 
@@ -691,7 +694,7 @@ As a developer integrating an extraction agent with an accounting service, I wan
 
 ### EX-05 — Exercise order fulfilment retries and duplicate side effects
 
-As an engineer responsible for order fulfilment, I want to distinguish a successful retry from excessive attempts and repeated reservations, even when the final shipping message is identical.
+As an engineer responsible for order fulfilment, I want to tell whether a retry after a timeout created a second reservation, even when the agent stayed within budget and returned the expected shipping message.
 
 **Depends on:** EX-01, SPAN-9, SPAN-12
 
@@ -699,31 +702,38 @@ As an engineer responsible for order fulfilment, I want to distinguish a success
 
 **Acceptance criteria**
 
-- [ ] `examples/order-fulfilment` follows EX-01. An in-memory inventory service uses a scripted sequence of successes and exceptions. Separate counters record reservation attempts, successful reservations and shipments for one synthetic order.
-- [ ] The table below runs deterministically. The recovery policy permits up to two reservation attempts. The test asserts the observed counts, final application outcome and designated finding for each path.
-- [ ] One failure followed by success passes the recovery policy. Applying `noToolErrors` separately to the same completed observations reports `UNEXPECTED_TOOL_ERROR` at the original failure. The example explains why an error-free policy would reject legitimate recovery.
-- [ ] Two successful reservations of the same order violate the application's single-reservation assertion even though the attempt budget passes. A separate duplicate shipment violates `single-shipment` with `TOO_MANY_CALLS`.
-- [ ] Shipping before any reservation attempt produces `PREREQUISITE_MISSING`. Shipping after a failed reservation can satisfy `before`. An independent check of the inventory state at shipment detects that defect.
+- [ ] `examples/order-fulfilment` follows EX-01. A scripted in-memory inventory service records reservation attempts, successful replies received by the caller, committed reservations and shipments separately. Use one synthetic order per workflow and fresh state per test.
+- [ ] Exercise every row below. Assert the application outcome, the four counts, the exact non-passing rule IDs and findings, and the independent business checks. Fulfilled paths return the same shipping message. Exhaustion returns a controlled failure without shipping.
+- [ ] Demonstrate both a failure before commit and a timeout after commit. At the first error the ledger contains zero and one reservations respectively. Both recover within two attempts using the original key. After the lost reply the retry returns the ID committed on the first attempt and the shipment references that ID.
+- [ ] Rerun the lost-reply case changing only the retry key. Both runs have two attempts, one received success and one shipment. Both pass the recovery contracts. Only the changed-key run commits twice and fails the application's stable-key and single-reservation checks.
+- [ ] Apply `noToolErrors` separately to the same observations for each recovered run. It reports `UNEXPECTED_TOOL_ERROR` at the first failure, including when the service committed before timing out. Retain that error in the capture.
+- [ ] A second successful submission with a fresh key breaches the single-reservation invariant within the attempt budget. A third attempt and a duplicate shipment breach their respective budgets at the offending calls.
+- [ ] Shipping before any reservation attempt produces `PREREQUISITE_MISSING`. Shipping after a pre-commit failure can satisfy `before`. Assert independently that a confirmed reservation for this order existed at the instant of shipment. A later success cannot repair an earlier invalid shipment.
 - [ ] Adding an unnecessary fourth model request to a successful three-turn run fails only `model-budget` with `TOO_MANY_CALLS` at the fourth request. The final answer and tool counts match the passing path.
-- [ ] No test uses sleeps, real backoff, live services or unbounded loops. Changing the scripted outcome cannot hang the build or allow a failed operation to continue unnoticed.
+- [ ] The README contrasts the retry policy with EX-02's single submission limit. Explain why a timeout leaves the commit uncertain to the caller and why a passing budget cannot establish exactly-once processing. No test uses live services, sleeps, real backoff or unbounded loops.
 
 **Implementation guidance**
 
-| Script | Attempts | Successful reservations | Shipments | Expected result |
-| --- | ---: | ---: | ---: | --- |
-| Immediate success | 1 | 1 | 1 | Fulfilled, all recovery rules pass |
-| Failure then success | 2 | 1 | 1 | Fulfilled within budget, strict error policy fails |
-| Two failures then stop | 2 | 0 | 0 | Controlled failure, no shipment permitted |
-| Two failures then a third attempt succeeds | 3 | 1 | 1 | Fulfilled, `reservation-budget` reports `TOO_MANY_CALLS` |
-| Repeat after success | 2 | 2 | 1 | Budget passes, application detects duplicate reservation |
-| Ship twice after success | 1 | 1 | 2 | `single-shipment` reports `TOO_MANY_CALLS` |
+Each row describes a fresh execution. Attempts and replies refer only to `reserve_inventory`. The **Committed** column counts distinct reservations in the service ledger, including any whose reply was lost. The recovery policy allows two attempts. The strict error rule and model budget are evaluated separately.
 
-- Use one observable tool invocation per attempt. A fresh model turn requesting another reservation creates a new tool call. For an explicit retry of the same failed operation, follow [operation identity](docs/langchain4j-capture.md#identity-and-scope). Never label a second success as a retry of a successful operation. Internal retries inside an undecorated client are invisible to the contract.
-- Apply `atMost("reservation-budget", tool("reserve_inventory"), 2)`, `atMost("single-shipment", tool("create_shipment"), 1)` and `before` for reservation before shipment. Require shipment on the expected fulfilled path and prohibit it on the expected exhausted path. Select the path from the fixture. Add a hard stop independent of these post-run rules, allowing the scripted third-attempt defect to be observed safely.
-- Check successful state transitions independently of call counts. Store the reservation state at the instant of each shipment. An application assertion can fail even when every SpanCase call-count contract passes. Clearly identify the source of each diagnostic.
-- Evaluate completed [capture](docs/langchain4j-capture.md) events, including handled errors. Keep model turns deterministic. For the model budget case use one model turn to request inventory, one to request shipment and one to confirm. Insert one extra model turn before confirmation, keeping both tool counts fixed.
+| Script | Attempts | Replies received successfully | Committed | Shipments | Expected outcome and diagnostic |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Immediate success | 1 | 1 | 1 | 1 | Fulfilled, all checks pass |
+| Fail before commit, retry with same key | 2 | 1 | 1 | 1 | Fulfilled, recovery passes |
+| Commit, lose reply, retry with same key | 2 | 1 | 1 | 1 | Fulfilled, original reservation returned |
+| Commit, lose reply, retry with new key | 2 | 1 | 2 | 1 | Fulfilled, recovery passes, JUnit detects changed key and duplicate reservation |
+| Two pre-commit failures, stop | 2 | 0 | 0 | 0 | Controlled failure, no shipment |
+| Two pre-commit failures, third attempt succeeds | 3 | 1 | 1 | 1 | Fulfilled, `reservation-budget` → `TOO_MANY_CALLS` |
+| Repeat after success with a new key | 2 | 2 | 2 | 1 | Fulfilled, recovery passes, JUnit detects changed key and duplicate reservation |
+| Ship twice after success | 1 | 1 | 1 | 2 | Fulfilled, `single-shipment` → `TOO_MANY_CALLS` |
 
-**Verification** — Include observed counts for the six scripts and both ordering defects. Compare strict and recovery results for the same failed-then-successful execution. Repeat offline and confirm the findings are stable across runs.
+- Script the service with three outcomes. Fail before writing, persist a reservation then throw a simulated timeout, or return a success. Keep the ledger alive across attempts. On a matching key and identical order, item and quantity, return the stored ID without a second write. Reject conflicting reuse. A new key creates a new reservation. Never hide the defect by deduplicating on order alone.
+- Allocate the synthetic key once per reservation intent in the application. Inject the key supplier to simulate rotation. Journal each attempt and its outcome separately. Use ordinary JUnit assertions for key stability, ledger state and the link between the acknowledged ID and the shipment. These checks use the local service's state. A captured tool error alone cannot reveal whether the write committed.
+- Expose one [captured tool invocation](docs/langchain4j-capture.md#identity-and-scope) per attempt. Give a fresh model-requested call its own identity. Follow retry identity rules for an explicit retry of a failed operation. A second call after success is a new operation. Keep the business key independent of invocation IDs. A retry hidden inside a client is outside the observable budget.
+- Use `atMost("reservation-budget", tool("reserve_inventory"), 2)`, `atMost("single-shipment", tool("create_shipment"), 1)` and `before` for reservation before shipment. Require shipment on the fixture's expected fulfilled path and prohibit it on the exhausted path. Test ordering separately with shipment followed by success, and with failure followed by shipment then success. Snapshot the acknowledged ID and inventory state at each shipment.
+- Evaluate completed observations. Enforce a hard script limit independent of the post-run budgets that permits the intentional third attempt. For the isolated model budget use one turn to request inventory, one to request shipment and one to confirm. Insert one extra turn before confirmation. Keep the example self-contained and use only synthetic data.
+
+**Verification** — Run `./mvnw -pl examples/order-fulfilment -am test` or `.\mvnw.cmd -pl examples/order-fulfilment -am test` and repeat offline per EX-01. Include results for all eight scripts, the two ordering defects and the model budget in the PR. Compare strict and recovery results for the same captured attempts. Restore the original key in the lost-reply defect and verify that the negative test goes red while the attempt count stays at two. Restore the defect and rerun.
 
 ### EX-06 — Demonstrate privacy-conscious recording and missing evidence
 
@@ -792,6 +802,236 @@ As a maintainer, I want CI to demonstrate that each advertised scenario runs aga
 - [ ] All examples pass the reactor build and standalone offline verification on Ubuntu and Windows. Runs leave shared baselines and tracked files untouched. No real customer data, credentials, payment operations or external service dependencies enter the default examples.
 - [ ] The root README, catalogue, versioned website and release checklist agree. Any new framework requirements have their own backlog entries with a reproducing scenario.
 
+## Epic 9: Maven Central publication and artifact distribution
+
+**Status** — Proposed
+
+**Depends on:** SPAN-18. Coordinate installation instructions with DOC-04 and DOC-05. The public website and the additional examples can ship independently.
+
+**Initial estimate:** 5.5 engineering days for one maintainer, excluding review, domain acquisition, DNS and public key propagation, Sonatype processing and release approval. Re-estimate after the first complete local bundle.
+
+**Goal** — A developer with JDK 21, Maven and JUnit Jupiter can add the two SpanCase integration dependencies to an independent project and run a meaningful agent test. They need no SpanCase checkout, local installation, custom repository, provider key or publisher credentials.
+
+**First release** — Target `0.2.0`, subject to qualification and explicit approval. Prefer `dev.spancase` if control of `spancase.dev` is verified. REL-01 settles the namespace. Keep [v0.1.0](https://github.com/NjabuloM/spancase/releases/tag/v0.1.0) available as the original source release. Preserve its tag, coordinates, fixtures and producer metadata. Keep `0.1.1` available for a corrective release.
+
+**Scope** — Publish the parent POM and three libraries together. Continue validating examples in CI. Exclude examples, spikes, the website, development snapshots, additional registries and automatic publication from this epic. Keep normal Maven builds independent of signing tools, release secrets and Node.js.
+
+| Story | Deliverable | Days |
+| --- | --- | ---: |
+| REL-01 | Verified publishing identity and namespace decision | 0.5 |
+| REL-02 | Complete library artifacts and consumer POMs | 0.5 |
+| REL-03 | Signing, verification and credential handling | 1 |
+| REL-04 | Reproducible procedure for building and inspecting a Central bundle | 1 |
+| REL-05 | Controlled GitHub Actions workflow for a release candidate | 1 |
+| REL-06 | Independent consumer verification of the validated candidate | 1 |
+| REL-07 | Manual publication, public installation proof and documentation | 0.5 |
+
+**Delivery order** — Start namespace verification early. REL-02 and the local parts of REL-03 can proceed while verification is pending. REL-04 builds a bundle without uploading it. REL-05 stages a reviewed release candidate for validation. REL-06 tests that exact deployment. REL-07 is the only step that authorises publication. A successful PR build never publishes a release.
+
+**Release candidate** — After the staging workflow and consumer tests have been rehearsed, prepare the final release POMs, matching SCM tag value and draft release notes in a separate release PR. Merge and qualify its exact commit before the first privileged REL-05 run. Keep public installation claims out of that PR. The Git tag and public announcement follow in REL-07.
+
+### REL-01 — Establish publishing identity and verify the namespace
+
+As a maintainer, I want a verified namespace that the project can retain so that developers can depend on stable Maven coordinates.
+
+**Depends on:** SPAN-18
+
+**Estimate:** 0.5 day
+
+**Acceptance criteria**
+
+- [ ] Record the selected `groupId`, controlling account or organisation, recovery procedure and reason for the choice in a short architecture decision. Confirm the publisher can access that namespace in the [Central Portal](https://central.sonatype.com/).
+- [ ] For `dev.spancase`, demonstrate control of `spancase.dev` and obtain verified status through Sonatype. Website deployment is independent. If domain control is unavailable, document the verified GitHub namespace offered by the Portal and obtain a maintainer decision before changing coordinates.
+- [ ] Check all four intended coordinates for existing releases or conflicting ownership. Record the result and the date. An unresolved namespace, ownership conflict or occupied target version stops staging.
+- [ ] The effective group is consistent across the parent, children, managed dependencies, examples, artifact checks and proposed installation snippets. If the group changes, document the migration for users with locally installed `0.1.0` artifacts. Preserve Java package names unless separately justified.
+- [ ] Record how to maintain access, including domain renewal where applicable, account recovery and removal of a departing publisher. Keep secrets, recovery material and unredacted account screenshots out of Git.
+
+**Implementation guidance**
+
+- Follow [Sonatype namespace registration](https://central.sonatype.org/register/namespace/). For the preferred namespace add the Portal's TXT record at the exact domain, check public DNS and then request verification. No custom site or Pages configuration is required.
+- A personal GitHub namespace generally takes the form `io.github.<username>`. Use the exact verified value displayed in the Portal. Do not assume GitHub ownership grants rights to `dev.spancase`. A change of group requires an explicit decision because consumers would have to update their dependencies.
+- Inspect the [parent POM](pom.xml) and [artifact checker](scripts/CheckArtifacts.java). The checker currently embeds both `dev/spancase` as a Maven repository path and `dev.spancase` as metadata. Keep the Java resource path for `producer-version.txt` independent of the Maven group.
+
+**Verification** — Attach a sanitised namespace status and coordinate inventory to the decision. Resolve the effective group for each intended module and demonstrate that a mismatched group fails the release preflight before any upload.
+
+### REL-02 — Generate source and Javadoc JARs and validate release metadata
+
+As a Java developer, I want Maven and my IDE to resolve the library, source and API documentation for the same version so that I can inspect SpanCase without cloning its repository.
+
+**Depends on:** SPAN-18. Final coordinates follow REL-01.
+
+**Estimate:** 0.5 day
+
+**Acceptance criteria**
+
+- [ ] An opt-in release build produces the following **13 primary files** for one version. Signatures and checksums are counted separately. No binary, source or Javadoc JAR is expected for the parent.
+- [ ] Each source JAR contains representative production sources from its own module. Each Javadoc JAR contains `index.html` and an accessible public API page. Empty placeholder archives, test sources, local settings and generated recordings fail the check.
+- [ ] The published POMs resolve with the published parent and contain or inherit valid project names, descriptions, URLs, Apache-2.0 licence, developer and SCM metadata. Release coordinates and parent references have no snapshot versions or unresolved build-only placeholders. The release SCM tag matches the proposed Git tag.
+- [ ] Preserve the existing binary checks for Maven coordinates, implementation version, licence, notice and core producer version. The example remains excluded from installation and publication. Existing recording compatibility checks stay intact.
+- [ ] Ordinary `verify` and `clean install` on Ubuntu and Windows require no signing material, Portal token or release profile.
+
+| Artifact | POM | Binary JAR | Sources JAR | Javadoc JAR |
+| --- | ---: | ---: | ---: | ---: |
+| [spancase-parent](pom.xml) | 1 | 0 | 0 | 0 |
+| [spancase-core](spancase-core/pom.xml) | 1 | 1 | 1 | 1 |
+| [spancase-langchain4j](spancase-langchain4j/pom.xml) | 1 | 1 | 1 | 1 |
+| [spancase-junit-jupiter](spancase-junit-jupiter/pom.xml) | 1 | 1 | 1 | 1 |
+
+**Implementation guidance**
+
+- Pin the [Maven Source Plugin](https://maven.apache.org/plugins/maven-source-plugin/jar-no-fork-mojo.html) and [Maven Javadoc Plugin](https://maven.apache.org/plugins/maven-javadoc-plugin/jar-mojo.html). Bind `source:jar-no-fork` and `javadoc:jar` once per library in a release profile. Manage versions centrally and limit executions to the intended modules. Use JDK 21 and UTF-8.
+- Extend `scripts/CheckArtifacts.java` or add a companion release checker. Inspect archive entries and effective metadata, including the submitted POMs. An effective POM generated inside the reactor can conceal missing parent metadata.
+- Follow [Central's publication requirements](https://central.sonatype.org/publish/requirements/). Keep ordinary developer builds unchanged. The proposed `central-release` profile name is used throughout the remaining stories.
+
+**Verification** — Build from a clean checkout with a disposable Maven repository. Inspect one public class in each library's source and Javadoc JARs. Remove a classifier in a temporary copy and confirm the checker fails with its module and filename. Repeat the normal build without the profile.
+
+### REL-03 — Sign release artifacts and protect publishing credentials
+
+As a maintainer, I want consumers to verify the origin of each artifact while keeping the signing key and Central credentials outside routine development and CI.
+
+**Depends on:** REL-02. Provision the publishing token after REL-01.
+
+**Estimate:** 1 day
+
+**Acceptance criteria**
+
+- [ ] Document the release signing identity, full public fingerprint, expiry, recovery and rotation procedures. Make the public key discoverable through a key service supported by Central and verify it independently using a clean keyring.
+- [ ] Each of the 13 primary files has a detached ASCII-armoured `.asc` signature. Verify every signature against the approved fingerprint or its authorised signing subkey. An absent signature, wrong signer or modified file stops release preparation.
+- [ ] Signing is opt-in. A release build with missing signing material fails before any upload. A disposable test key can exercise the local procedure without access to release credentials. Reject test-key signatures at the production gate.
+- [ ] Keep signing material and the expiring Portal token in separate protected contexts. Ordinary PRs, fork builds, documentation jobs and example tests have access to neither. The upload job has no signing key. Protect the Portal token as a publishing credential even though the workflow requests manual publication.
+- [ ] No private keys, passphrases, bearer tokens, generated settings, temporary keyrings or recovery codes enter Git, logs, caches or uploaded evidence. Document revocation and replacement following exposure.
+
+**Implementation guidance**
+
+- Follow [Central's GPG guidance](https://central.sonatype.org/publish/requirements/gpg/) and pin the [Maven GPG Plugin](https://maven.apache.org/plugins/maven-gpg-plugin/sign-mojo.html). Sign after the classifier JARs have been attached, including the parent POM. Enable `bestPractices` and use an agent or step-scoped passphrase environment variable. Keep secrets out of command-line arguments.
+- Use an ephemeral signing environment and remove temporary material on success, failure and cancellation. Keep the recovery key offline. Distinguish the private signing key from the [Portal publishing token](https://central.sonatype.org/publish/generate-portal-token/). Record the owner and renewal date of each.
+- Design test output to identify the file and failure type without logging secret inputs. Use synthetic credentials for negative tests.
+
+**Verification** — Verify all signatures from a separate clean keyring. Modify one byte of a copy, remove a second signature and try an untrusted test signer in separate runs. Confirm each fails. Inspect a dry-run log and the archived file list for unintended material.
+
+### REL-04 — Integrate the Central Publishing Maven Plugin and validate the bundle
+
+As a release engineer, I want a single inspected bundle that can be staged unchanged so that I know exactly which artifacts will reach Central.
+
+**Depends on:** REL-01, REL-02, REL-03
+
+**Estimate:** 1 day
+
+**Acceptance criteria**
+
+- [ ] An explicit Maven Wrapper command builds one release ZIP in a clean workspace using the verified group and one non-snapshot version. Bundle creation requires no Portal token and sends no deployment to Sonatype.
+- [ ] A checker validates Maven repository layout, all 13 primary files, their 13 signatures and required checksum files. It verifies each checksum and signature against the corresponding file. Retain SHA-256 digests for the ZIP and every primary file in a separate release manifest.
+- [ ] Only the four approved coordinates appear. Reject duplicate ZIP entries, unexpected modules, mixed versions, missing classifiers, incorrect parent references, repository cache files and unexpected content. The [customer example](examples/customer-lookup/pom.xml), future examples, spikes, website and private material are absent.
+- [ ] Validation runs against the actual ZIP. A malformed bundle, an unexpected signer or a failing Maven build cannot proceed to upload. The release manifest identifies the source SHA, intended tag, version, signing fingerprint and tool versions.
+- [ ] Document how to reproduce the local dry run, inspect its contents and identify a failed check. Ordinary builds have no Central upload execution. The only route from a checked ZIP to a Portal deployment is the explicit REL-05 staging step.
+
+**Implementation guidance**
+
+- Pin a reviewed version of `org.sonatype.central:central-publishing-maven-plugin` supporting `skipUpload`, such as `0.12.0`. Configure it as an extension only for `central-release`. Set `skipUpload=true` and `autoPublish=false`. The [plugin reference](https://central.sonatype.org/publish/publish-portal-maven/) distinguishes bundle generation from `skipPublishing`, which excludes a module.
+- Use an explicit reactor selection for the parent and three libraries. Verify its behaviour on the pinned Maven Wrapper. The existing example's `maven.deploy.skip` alone is insufficient evidence of bundle exclusion. Run all examples in normal qualification before narrowing the release build.
+- The following is the proposed bundle command once the profile exists. Use `.\mvnw.cmd` in PowerShell. Validate the version and active profile before invoking `deploy`. Capture the ZIP path reported by the plugin. Do not rediscover a stale ZIP from a previous run.
+
+```bash
+./mvnw -B -ntp -Pcentral-release -pl :spancase-parent,:spancase-core,:spancase-langchain4j,:spancase-junit-jupiter clean deploy
+```
+
+- Generate Central's required MD5 and SHA-1 sidecars for primary files and retain stronger SHA-256 or SHA-512 digests for independent comparisons. Sign primary files only. Exclude the release manifest from the Central ZIP. Keep the same ZIP throughout staging and validation. A rebuild requires fresh verification.
+
+**Verification** — Run with a disposable signer in a clean local checkout prepared with a release version. Confirm the plugin stops after bundling. Check a missing parent POM, a modified checksum, an extra example artifact and a mixed-version entry in separate disposable ZIPs. Each must be rejected before an upload can run.
+
+### REL-05 — Implement a controlled GitHub Actions staging workflow
+
+As a maintainer, I want to stage an approved release candidate for Sonatype validation without granting ordinary workflows publishing rights or making a release public by accident.
+
+**Depends on:** REL-04
+
+**Estimate:** 1 day
+
+**Acceptance criteria**
+
+- [ ] A dedicated workflow supports an explicit rehearsal and a manually dispatched staging run. PRs, forks, pushes, tag creation and scheduled builds cannot trigger a privileged release. Rehearsal is the default and cannot access production signing or Portal credentials.
+- [ ] Before exposing secrets, require a trusted workflow ref, expected version and full commit SHA. Check out that exact reviewed commit, confirm it matches the approved release branch, verify its Ubuntu and Windows checks, reject snapshot or mixed coordinates and check that the target release tag and Central coordinates are unused.
+- [ ] Signing and staging use protected jobs. The upload job retrieves the signed ZIP from that run, checks the recorded digest and uploads it once as `USER_MANAGED`. No step invokes public publication. Missing approvals, changed inputs, failed checks or a digest mismatch prevent upload.
+- [ ] The run summary records the SHA, version, workflow URL, bundle digest, Portal deployment ID and validation status. Stop successfully at `VALIDATED`. For `FAILED` report sanitised errors. For a timeout or ambiguous upload, retain available identifiers and reconcile the existing deployment before retrying.
+- [ ] Concurrent staging of the same release is prevented. A rerun can resume validation of an existing deployment without creating another. A deployment already publishing or published cannot be restaged.
+- [ ] Keep the [Maven workflow](.github/workflows/build.yml) and documentation workflow independent. Their existing checks, permissions and secret requirements remain unchanged.
+
+**Implementation guidance**
+
+- Add `.github/workflows/release.yml` with `workflow_dispatch`, a version, an expected SHA and a constrained mode. Restrict staging to the canonical repository's protected `main` for this first release. Validate inputs as data. Use a concurrency group with cancellation disabled and recheck remote state after obtaining the slot.
+- Use least-privilege job permissions, disable checkout credential persistence, pin release actions to reviewed commit SHAs and avoid caches or artifacts supplied by untrusted runs. Restrict access through [GitHub environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments). For a solo maintainer, use protected branch restrictions, an explicit staging dispatch and a separate manual Portal decision. If another maintainer is available, add a required reviewer.
+- Use the [Central Publisher API](https://central.sonatype.org/publish/publish-portal-api/) for the exact bundle produced by REL-04. Submit `publishingType=USER_MANAGED` explicitly. Use a deployment name containing the version and commit identifier. Persist the returned deployment ID promptly and query its status with bounded polling. A successful upload response alone does not establish validation.
+- Keep a short recovery table in [docs/releasing.md](docs/releasing.md). For an interrupted upload, inspect the Portal before submitting again. For a rejected candidate, preserve the diagnostics, drop the unpublished deployment where appropriate and repeat qualification after any change. Never guess which candidate to publish.
+
+**Verification** — Use a fake uploader and synthetic credentials for automated tests of a wrong ref, unexpected SHA, snapshot, changed digest, duplicate dispatch, validation failure and timeout. Check that the rehearsal produces no real deployment. For the first approved staging run retain the actual Portal ID and evidence of `VALIDATED` for REL-06.
+
+### REL-06 — Verify the staged release from an independent consumer
+
+As an adopter, I want proof that the published dependency graph works in a project with its own build so that a successful SpanCase reactor build cannot conceal missing artifacts.
+
+**Depends on:** REL-05. Develop the consumer and negative tests against the REL-04 bundle before the first real staging run.
+
+**Estimate:** 1 day
+
+**Acceptance criteria**
+
+- [ ] Provide a small, standalone JDK 21 Maven project outside the reactor. It has its own POM, compiler and Surefire configuration and a JUnit Jupiter engine. Its only direct SpanCase dependencies are `spancase-langchain4j` and `spancase-junit-jupiter` at the candidate version, both test-scoped. Resolve `spancase-core` transitively.
+- [ ] Start with an empty local repository isolated from the publisher's build. Use the exact `VALIDATED` deployment ID. Verify the parent POM and all three library POMs and JARs against the REL-04 manifest. Resolve and inspect all six source and Javadoc JARs separately.
+- [ ] Exercise both integrations in a JUnit test using a deterministic local model and stubbed tool. One lookup passes. A second lookup preserves the final name but triggers `one-lookup` with `TOO_MANY_CALLS`. The negative test passes only when the intended regression is observed.
+- [ ] The normal run and a subsequent offline run pass on Ubuntu and Windows with no model credentials. Check the named Surefire cases for zero skips, errors and failures. Confirm the example artifact and SpanCase test integrations are absent from the application's runtime classpath.
+- [ ] A fresh consumer fails when the parent POM or core JAR is withheld in a disposable candidate repository. No local install, workspace parent, reactor output, previous release or shared cache masks either fault.
+- [ ] Produce a sanitised report linking the consumer results, dependency tree, resolved versions, digest checks and deployment ID. A mismatch, unavailable file or failed test stops REL-07.
+
+**Implementation guidance**
+
+- Put the fixture under `verification/central-consumer/` and copy it to a temporary directory outside the checkout for execution. Do not inherit `spancase-parent`, use a relative parent, invoke `install:install-file` or link a JAR directly. The [existing customer workflow](examples/customer-lookup/README.md) remains useful as an additional regression check.
+- Use the [deployment-specific download endpoint](https://central.sonatype.org/publish/publish-portal-api/) for the reviewed ID. A protected step can fetch the candidate files, verify them and stage a temporary read-only Maven repository. Pass only the verified artifacts to consumer jobs. Keep authentication out of the consumer POM, scripts and reports. Never use a lookup across all pending deployments.
+- Supply the temporary repository through isolated test settings. Obtain unrelated dependencies from Central. Use a new `-Dmaven.repo.local` directory for each clean run, disable shared Maven caches and check the actual SpanCase files against the manifest. Repeat `clean verify` with `-o` using only the cache populated by that consumer.
+- Keep the same fixture for REL-07. The public run removes all staging settings and starts from another empty repository. After release, test missing-artifact cases with a controlled local fixture that prevents fallback to the public copies.
+
+**Verification** — Attach the two OS results, selected Surefire records and dependency tree. Demonstrate both missing-file failures with fresh repositories. Confirm the consumer can be copied, built and tested without the SpanCase checkout or access to publisher secrets.
+
+### REL-07 — Publish the first Maven Central release and verify public installation
+
+As a Java developer, I want to follow the published installation instructions and run a SpanCase test using Maven Central alone.
+
+**Depends on:** REL-06 and explicit maintainer approval of the exact deployment
+
+**Estimate:** 0.5 day, excluding approval and repository propagation
+
+**Acceptance criteria**
+
+- [ ] The release record ties together the reviewed commit, version, bundle digest, signer fingerprint, Portal deployment ID and REL-06 evidence. Recheck that the candidate remains `VALIDATED`, the version is unused and the intended tag is free. A stale or conflicting record stops publication.
+- [ ] After approval, create the annotated `v0.2.0` tag on the qualified SHA and verify its remote target. Publish the same validated deployment manually in the Portal. No rebuild, replacement upload or automatic publication occurs between verification and release.
+- [ ] Confirm `PUBLISHED` and separately retrieve the four POMs, three binaries and six classifier JARs from public Central. Check their digests and signatures against the approved manifest and public key. Record the public URLs and the verification time.
+- [ ] Run the REL-06 consumer on Ubuntu and Windows with new empty caches and ordinary Central resolution. No private repository, custom mirror, local installation, SpanCase source tree or credentials are available. Verify the two named behavioural tests and dependency tree again.
+- [ ] Only after successful public verification, publish the GitHub release and update the [root README](README.md), [customer example](examples/customer-lookup/README.md), release notes and applicable website guides. Show copyable Maven snippets for both test dependencies, prerequisites and the tested release. Distinguish adding SpanCase to an existing application from cloning the runnable example.
+- [ ] Retain the [0.1.0 source installation path](docs/releases/0.1.0.md) and record any migration steps. Update the [release checklist](docs/releasing.md), including recovery instructions. Prepare the next development snapshot and restore SCM `HEAD` in a separate PR.
+
+**Implementation guidance**
+
+- Reconcile the version, matching POMs and `v0.2.0` SCM metadata with the release PR and the deployment record. Keep draft announcements unpublished. If the selected version changes, regenerate every version-specific check and requalify the new candidate.
+- A maintainer compares the Portal ID and release record before selecting Publish. Monitor `PUBLISHING` through `PUBLISHED`. During propagation, retry public retrieval with a bounded wait and backoff. On timeout, report the affected coordinates and check status before any further action. Keep the announcement on hold.
+- Verify public consumption using a clean environment without publisher settings. Copy the exact documentation dependency declarations into the fixture or compare them automatically. Include the JUnit engine prerequisite. Confirm the published producer version on a new synthetic recording and replay the historical fixture without rewriting it.
+- Follow [Central's immutability policy](https://central.sonatype.org/publish/requirements/immutability/). If the approved tag already exists after an interruption, verify it still points to the approved commit and resume from the recorded state. Never move a released tag or overwrite published coordinates. If released bytes are defective, document the impact and qualify a new corrective version.
+
+| Last confirmed state | Recovery action |
+| --- | --- |
+| Upload interrupted, no ID recorded | Find the deployment by name, version and SHA in the Portal. Resolve uncertainty before another upload. |
+| `FAILED` | Review the validation errors. Drop the failed deployment where appropriate and qualify the correction. |
+| `VALIDATED` | Resume checks against the recorded ID. If any bytes change, discard the old candidate and repeat qualification. |
+| `PUBLISHING` | Monitor the same deployment. Never submit another publication request while the first is in progress. |
+| `PUBLISHED` but the consumer fails | Check propagation, repository configuration and artifact integrity. Hold the announcement and issue a new version if the artifacts are defective. |
+
+**Verification** — Provide the release URL, annotated tag target, Portal status, digest comparison and clean public-consumer job links for both platforms. Have a maintainer follow the README in a fresh directory. Treat the epic as incomplete until that independent installation passes.
+
+### Epic 9 completion criteria
+
+- [ ] REL-01 through REL-07 have verification evidence. The project controls the documented namespace and can rotate signing and publishing credentials.
+- [ ] One immutable release is publicly resolvable from Central. The approved source SHA, release tag, Portal deployment and verified artifact bytes correspond.
+- [ ] A developer can add two test dependencies, run a passing lookup and detect a duplicate without building SpanCase from source. The public instructions reproduce that result.
+- [ ] Routine builds remain independent of release credentials. A maintainer can rehearse the next release, inspect a failure and resume safely without duplicating an upload or changing an existing release.
+
 ## Future work
 
 ### SPAN-19 — Compare provider-specific effective requests in LangChain4j
@@ -808,6 +1048,132 @@ As an agent developer using a supported LangChain4j provider, I want to detect m
 - Keep comparison unavailable whenever the adapter cannot determine all required settings safely.
 - Run provider integration tests without live credentials or external model calls.
 - Version the input profile whenever coverage changes and test compatibility with earlier recordings.
+
+### SPAN-20 — Check requested and response-reported model and provider identities
+
+**Status** — Proposed · Future work
+
+As an engineer responsible for a Java agent, I want to constrain both the model my application requests and the identity a gateway or provider reports in its response, so I can detect an unapproved fallback even when the final answer is correct.
+
+**Depends on:** SPAN-7, SPAN-12. Verify with the SPAN-9, SPAN-11, SPAN-13, SPAN-15 and SPAN-16 integrations.
+
+**Related work** — SPAN-19 improves comparison of provider-specific request settings. SPAN-20 evaluates a single execution without requiring a baseline. EX-02 and EX-05 can ship independently using the released APIs.
+
+**Estimate** — Retain 3–5 engineering days for request-side contracts and tests. Estimate response capture and compatibility work after the evidence mapping in step 1. Both paths are required to close this story.
+
+#### Problem and scope
+
+A support agent returns the correct customer name. In one run the primary call fails and the application explicitly tries a second provider. In another run the application makes one request to its usual gateway alias and the response names a different model. A test that counts primary requests passes in both cases.
+
+| Question | Evidence | What to check |
+| --- | --- | --- |
+| What did the application ask for? | Target on each observed `MODEL_REQUEST` start | Approved targets, retries and attempt budgets |
+| What did the service report? | Identity fields explicitly supplied with each `MODEL_RESPONSE` | Approved reported providers or pairs, missing metadata and response counts |
+| Which infrastructure actually processed the data? | Outside the contract boundary | Consult independent gateway or provider controls and audit evidence |
+
+Keep these observations independent. A response can legitimately name a versioned model behind an alias. A gateway can also hide a route change or echo the request. A passing test cannot certify the serving backend, processing region, data residency, cost or absence of hidden retries. These checks run after execution.
+
+#### Proposed Java API
+
+Add explicit selectors to [Contracts](spancase-core/src/main/java/dev/spancase/core/contract/Contracts.java) and an immutable `ModelId` pair. The examples use static imports from `Contracts` and `java.util.Set`. All identities are synthetic. These are proposed additions beyond 0.1.0.
+
+For application-managed failover, check the requested targets.
+
+```java
+var primary = new ModelId("provider-a", "small");
+var fallback = new ModelId("provider-b", "large");
+
+var requestRules = of(
+    count("primary-once", requestedModel(primary), 1, 1),
+    allowRequestedModels("approved-requests", Set.of(primary, fallback)),
+    atMost("fallback-budget", requestedModel(fallback), 1),
+    atMost("total-budget", modelCalls(), 2));
+```
+
+For a gateway that accepts one alias, hold the outgoing request fixed and check the response separately.
+
+```java
+var alias = new ModelId("gateway", "support");
+
+var gatewayRules = of(
+    require("request-alias", requestedModel(alias)),
+    atMost("one-attempt", modelCalls(), 1),
+    require("response-present", modelResponses()),
+    allowReportedModels("approved-responses", Set.of(primary, fallback)));
+```
+
+Use `Set.of(primary)` for a strict reported-pair policy. Use `allowReportedProviders` when the provider alone matters. Neither policy enforces a reason for switching. A fallback permitted only after a particular failure needs a separate check of the failure and sequence.
+
+#### Acceptance criteria
+
+**Selection and counting**
+
+- [ ] **AC-01** — `requestedProvider(name)` and `requestedModel(ModelId)` select `MODEL_REQUEST` starts. `reportedProvider(name)` and `reportedModel(ModelId)` select response events using only reported fields. Support `require`, `prohibit`, `count`, `atMost` and `before`. Compare exact case-sensitive labels. Preserve provider boundaries, aliases and version suffixes.
+- [ ] **AC-02** — `allowRequestedProviders`, `allowRequestedModels`, `allowReportedProviders` and `allowReportedModels` check every event on their respective side. A/small and B/large permit neither A/large nor B/small. An allowlist alone passes on zero relevant events. An empty set forbids all relevant events, including ones with hidden identity.
+- [ ] **AC-03** — Count each `MODEL_REQUEST` with outcome `STARTED` once, including failed attempts, explicit retries and unresolved starts. Preserve `modelCalls()`. Count each `MODEL_RESPONSE` once with the proposed `modelResponses()`, even if its identity is missing. A `MODEL_ERROR` supplies no response. Test no calls, an error without a response, and a successful response without identity as distinct cases. Use `noModelErrors` separately if any failed attempt must fail the scenario.
+- [ ] **AC-04** — Reject null identities, invalid or blank labels, null sets and null entries at declaration. Copy sets defensively. Mutating caller-owned sets must leave both evaluation and fingerprints unchanged.
+
+**Evidence and diagnostics**
+
+- [ ] **AC-05** — A visible provider suffices for a provider rule. A visible field inconsistent with every permitted pair proves a violation. If an absent, withheld or unusable field could change the result, return `NOT_EVALUATED` with `CONTRACT_EVIDENCE_UNAVAILABLE` and a specific identity gap. A reported name alone cannot establish a pair. Never fill a missing response field from the request or vice versa.
+- [ ] **AC-06** — A definite violation takes precedence over an evidence gap in the same rule. Report both findings in execution order. Other rules still evaluate. Reserve `SKIPPED` for explicit opt-out.
+- [ ] **AC-07** — Use stable IDs, proposed findings `MODEL_NOT_ALLOWED` for a disallowed pair and `PROVIDER_NOT_ALLOWED` for a disallowed provider, and gap `MODEL_IDENTITY_UNAVAILABLE`. Reuse count, presence, prohibition and ordering findings. Identify the evidence source, missing field(s), event kind and sequence where applicable. Never invent a reference for an absent event.
+- [ ] **AC-08** — Honour the capture policy independently for each field. Do not enable payload capture to make a rule pass. Synthetic markers for hidden values must be absent from recordings. Diagnostics, JUnit reports and approval summaries must omit raw identities, allowlists, endpoint URLs, credentials and payloads, including when a visible value is rejected.
+
+**Integration and compatibility**
+
+- [ ] **AC-09** — Equivalent evidence produces equivalent results in fresh capture, a reloaded recording and completed replay. Historical recordings remain readable. Where reported evidence was never recorded, the corresponding rule stays inconclusive if the missing field matters. Replay cannot discover a current route. Preserve strict request matching and retry identity.
+- [ ] **AC-10** — JUnit fails by default on `FAILED` and `NOT_EVALUATED`. Explicit approval re-evaluates the stored candidate under the current policy. A failed, inconclusive or skipped rule blocks promotion and leaves the baseline pointer unchanged, even after a live pass.
+- [ ] **AC-11** — With an allowlist alone, switching between permitted requested pairs can yield `MODEL_REQUEST_DRIFT` while the contract passes. Changing only reported identity can fail the response policy without request drift. Neither contract needs a baseline. Do not introduce a new drift classification here.
+- [ ] **AC-12** — Fingerprints distinguish request versus response, selector type, labels, bounds and pair membership. Set order has no effect. Preserve fingerprints of existing declarations and read existing approved baselines without regeneration.
+- [ ] **AC-13** — Add credential-free adapter tests and a [behavioural contracts walkthrough](docs/behavioral-contracts.md) covering explicit failover, a silent gateway switch and withheld metadata. Include a strict and a fallback-permitting policy, identical final answers, safe diagnostic excerpts, commands for both shell families and the visibility limits above.
+
+#### Implementation guidance
+
+1. **Map the evidence before extending the DSL.** Record the source, privacy category, missing-value behaviour and replay representation for each field. The [event target](spancase-core/src/main/java/dev/spancase/core/event/ExecutionEvent.java) records the requested provider and name. The terminal event carries that same target. [ChatPayloads](spancase-langchain4j/src/main/java/dev/spancase/langchain4j/ChatPayloads.java) can capture `response.modelName()` when permitted. It does not establish a serving provider. Verify the provenance of each supported mapping with a fixture whose reported values differ from the request.
+2. **Keep the adapter boundary explicit.** Map only documented response fields. Where needed, let a gateway adapter supply an opt-in extractor for the two reported labels. Leave unsupported fields unavailable. Never copy arbitrary headers or metadata, infer a provider from a name, or promote an SDK default to evidence. Keep SDK types outside core. Preserve the request target, input profile and matching rules. Prefer a small optional representation for reported fields that survives recording and replay. If a format change is needed, document versioning, redaction and backward compatibility in an ADR before changing the writer. Test a pre-change recording.
+3. **Extend the core selectors.** Represent a provider/model pair structurally. Use existing label validation for declarations. Distinguish an irrelevant event from a relevant event with missing fields before evaluating a selector. Use only evidence retained by the capture policy.
+4. **Preserve uncertainty.** The current `Calls` predicate returns a boolean. Introduce an internal result with three possibilities — match, no match and unknown. Keep existing selectors on their current two definite outcomes. A visible mismatch rules out a pair. If all visible fields agree and a required field is missing, that pair remains possible. Do not reconstruct hidden labels from unrelated payloads, the opposite side of the exchange, client defaults or previous attempts. A withheld input profile alone does not invalidate two visible identity fields.
+5. **Evaluate counts as a range.** Let `k` be confirmed matches and `u` ambiguous events on the selected side. The possible count is `[k, k + u]`. Pass if the entire interval satisfies the rule, fail if the intervals are disjoint and report insufficient evidence otherwise. For example, one confirmed match and one ambiguous request satisfy `require`, leave exactly one undecidable and satisfy `atMost(..., 2)`. A second confirmed match already breaks the one-call budget. Preserve `REQUIRED_CALL_MISSING` and `PROHIBITED_CALL` for their respective rules.
+6. **Keep ordering strict.** For each known dependent call, look only at earlier prerequisites. A confirmed earlier match satisfies the rule. A possible earlier match alone leaves it undecidable. No possible earlier match yields `PREREQUISITE_MISSING`. An ambiguous dependent matters only when it could breach ordering. Test both selector positions and preserve existing behaviour for fully known events.
+7. **Reuse reporting and approval.** Extend [ContractResult](spancase-core/src/main/java/dev/spancase/core/contract/ContractResult.java) and exhaustive switches. Canonically sort declarations for fingerprinting. Apply [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md) and the existing [approval workflow](docs/junit-scenarios.md#approve-a-baseline). Verify stored evidence after redaction.
+8. **Exercise both routing paths.** Script local delegates. Give application failover a separate logical operation because the [adapter](docs/langchain4j-capture.md#identity-and-scope) fixes a retry group's target. Test same-target retries separately. For gateway routing keep the request, final answer and tool calls fixed and vary only the response metadata. Use core fixtures for partial evidence and real adapter capture for both routing paths. No live credentials or network calls are needed.
+
+#### Minimum regression matrix
+
+Use A/small as primary and B/large as approved fallback. Evaluate `requestRules` for application-managed failover. Counts refer to attempts.
+
+| Observed requests | Expected result |
+| --- | --- |
+| A/small succeeds | All four rules pass |
+| A/small fails, B/large succeeds | Same answer as the first case. All four rules pass |
+| A/small fails, C/large succeeds | Same answer and primary count. Only `approved-requests` fails at the second request |
+| A/small fails, A/large succeeds | Pair allowlist fails. A separate provider-only allowlist containing A and B passes |
+| A/small fails, A/small retries successfully | `primary-once` fails with `TOO_MANY_CALLS`. Total budget passes |
+| A/small, B/large, B/large | Both fallback and total budgets fail at the third request |
+| A/small followed by B with name withheld | Primary count and total budget pass. Pair allowlist is `NOT_EVALUATED`. A provider-only allowlist containing A and B passes |
+| A/small followed by a fully unresolved request | Primary count and pair allowlist are `NOT_EVALUATED`. The aggregate two-call budget passes |
+| C/large followed by an unidentified request | Pair allowlist fails and retains the gap on the second request |
+| No model requests | `primary-once` fails with `TOO_FEW_CALLS`. Both upper bounds and the allowlist pass |
+
+For the gateway fixture, use `gatewayRules` with one request to the same alias unless stated otherwise. The strict variant permits only A/small. All successful responses contain the same customer name.
+
+| Reported evidence | Expected result |
+| --- | --- |
+| A/small | Both policies pass |
+| B/large | Fallback policy passes. Strict policy fails at `MODEL_RESPONSE` with `MODEL_NOT_ALLOWED` |
+| C/large or A/large | `approved-responses` fails under both policies. Request checks pass |
+| Only the name small | Response presence passes. Pair and provider checks are `NOT_EVALUATED` |
+| Only provider B | Provider allowlist containing B passes. Fallback pair policy is `NOT_EVALUATED`. Strict pair policy fails |
+| Neither field retained | Presence passes. Pair policy is `NOT_EVALUATED`. Default JUnit fails and promotion is blocked |
+| Error without a response | `response-present` fails with `REQUIRED_CALL_MISSING`. The reported allowlist passes on zero responses |
+| Two responses, first C/large and second unidentified | Evaluate the reported allowlist alone. It fails at the first response and records the gap at the second |
+
+#### Verification
+
+- Run the core matrix, adapter capture, JUnit failure and promotion tests with synthetic data. Assert all non-passing rule IDs, findings and event references. Reopen candidates from disk and compare the baseline pointer before and after each rejected update.
+- Change only the explicit fallback from B/large to C/large. Then change only the reported pair behind a fixed alias. In each case confirm the answer and request count stay constant and the intended rule alone fails. Withhold the response fields and verify the distinct evidence gap. Assert these outcomes inside passing regression tests.
+- Run `./mvnw verify` or `.\mvnw.cmd verify` from the repository root. Confirm the existing customer workflow, historical replay and fingerprint tests pass alongside the new tests on Ubuntu and Windows. Include the exact focused command and sanitised results in the PR.
 
 ## Risks to track
 
