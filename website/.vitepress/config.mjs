@@ -12,6 +12,9 @@ export default defineConfig({
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}mark.svg` }]],
   srcDir: 'src',
   ignoreDeadLinks: false,
+  markdown: {
+    theme: { light: 'github-light-high-contrast', dark: 'github-dark' }
+  },
   themeConfig: {
     logo: '/mark.svg',
     nav: [

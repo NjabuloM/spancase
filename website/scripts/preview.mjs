@@ -67,6 +67,24 @@ function checkReversedResults(html) {
   assert.throws(() => checkExample(copy), { code: 'ERR_ASSERTION', expected: 'PASSED', actual: 'FAILED' })
 }
 
+function checkGuide(guide) {
+  const text = pageText(guide)
+  const clone = 'git clone --branch v0.1.0 --depth 1 https://github.com/NjabuloM/spancase.git'
+  const test = '-pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test'
+  for (const wrapper of ['./mvnw', '.\\mvnw.cmd']) {
+    assert.ok(text.includes(`${clone}\ncd spancase\n${wrapper} ${test}`), `Missing initial run for ${wrapper}`)
+    assert.ok(text.includes(`${wrapper} -o ${test}`), `Missing cached run for ${wrapper}`)
+    assert.ok(text.includes(`${wrapper} clean install`), `Missing local installation for ${wrapper}`)
+  }
+  for (const expected of [
+    'REPLAY  v2', 'Tests run: 2, Failures: 0', 'Tests run: 2, Failures: 1',
+    'var model = new LocalModel("42", "42");', 'var model = new LocalModel("42");',
+    'one-lookup ==> expected: <PASSED> but was: <FAILED>', 'TOO_MANY_CALLS'
+  ]) {
+    assert.ok(text.includes(expected), `Missing walkthrough step: ${expected}`)
+  }
+}
+
 function* anchors(node, section) {
   if (node.tagName === 'nav') section = 'navigation'
   if (hasClass(node, 'VPHero')) section = 'hero'
@@ -92,26 +110,30 @@ async function checkSite(home) {
   const homeHtml = await read(home)
   const guideHtml = await read(guide)
   const homepage = parse(homeHtml)
+  const guidePage = parse(guideHtml)
   checkExample(homepage)
   checkReversedResults(homeHtml)
+  checkGuide(guidePage)
   assert.ok(homeHtml.includes(`src="${base}mark.svg"`), 'Missing logo')
   for (const status of ['PASSED', 'FAILED', 'SKIPPED', 'NOT_EVALUATED']) {
     assert.ok(guideHtml.includes(`data-status="${status}"`), `Missing contract result: ${status}`)
   }
-  assert.match(guideHtml, /TOO_MANY_CALLS/)
   assert.match(await read(new URL('mark.svg', home)), /<svg/)
 
   const checked = new Set([home.href, guide.href])
   const homeLinks = [...anchors(homepage)]
   const pages = [
     [home, homeHtml, homeLinks],
-    [guide, guideHtml, anchors(parse(guideHtml))]
+    [guide, guideHtml, anchors(guidePage)]
   ]
   for (const [source, html, pageLinks] of pages) {
     assert.ok(html.includes(`href="${base}mark.svg"`), `Missing favicon on ${source.pathname}`)
     for (const { href } of pageLinks) {
       const target = new URL(href, source)
       if (target.origin !== home.origin || target.protocol !== home.protocol) continue
+      if (target.pathname === guide.pathname && target.hash) {
+        assert.ok(guideHtml.includes(`id="${target.hash.slice(1)}"`), `Missing guide anchor for ${href}`)
+      }
       target.hash = ''
       assert.ok(target.pathname.startsWith(base), `${href} on ${source.pathname} escapes ${base}`)
       if (!checked.has(target.href)) {
@@ -120,13 +142,13 @@ async function checkSite(home) {
       }
     }
   }
-  for (const section of ['navigation', 'resources']) {
-    assert.ok(homeLinks.some(link => link.section === section && new URL(link.href, home).href === guide.href),
+  for (const [section, fragment] of [['navigation', ''], ['resources', '#use-spancase-in-your-project']]) {
+    assert.ok(homeLinks.some(link => link.section === section && new URL(link.href, home).href === guide.href + fragment),
       `Missing guide link in homepage ${section}`)
   }
   const repo = 'https://github.com/NjabuloM/spancase'
   const action = label => homeLinks.find(link => link.section === 'hero' && link.label === label)?.href
-  assert.equal(action('Get started'), `${repo}/blob/v0.1.0/examples/customer-lookup/README.md#run-from-the-repository-root`)
+  assert.equal(action('Get started'), guide.pathname)
   assert.equal(action('View on GitHub'), repo)
   console.log(`Verified static example, homepage actions, nested guide, internal links and logo at ${home.href}`)
 }
