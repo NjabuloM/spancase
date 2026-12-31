@@ -50,3 +50,51 @@ jobs:
           [xml]$results = Get-Content -LiteralPath $report -Raw
           $passed = $results.SelectSingleNode('/testsuite/testcase[@name="reviewPromptChange" and not(skipped or error or failure)]')
           if ($null -eq $passed) { throw 'The customer workflow did not pass.' }
+
+  release-artifacts:
+    # Isolate the unsigned rehearsal from the normal snapshot builds and their caches.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare a local candidate in this disposable checkout
+        shell: pwsh
+        run: |
+          [xml]$root = Get-Content pom.xml -Raw
+          $current = $root.project.version
+          $version = $current -replace '-SNAPSHOT$', ''
+          if ($version -notmatch '^[0-9][0-9A-Za-z._-]*$') { throw "Unexpected candidate version" }
+          if ($current -ne $version) {
+            $poms = @('pom.xml') + @($root.project.modules.module | ForEach-Object { "$_/pom.xml" })
+            foreach ($pom in $poms) {
+              $content = Get-Content -LiteralPath $pom -Raw
+              $content = $content.Replace("<version>$current</version>", "<version>$version</version>")
+              if ($pom -eq 'pom.xml') {
+                $content = $content.Replace('<tag>HEAD</tag>', "<tag>v$version</tag>")
+              }
+              Set-Content -LiteralPath $pom -Value $content -NoNewline -Encoding utf8
+            }
+          }
+          "CANDIDATE=$version" >> $env:GITHUB_ENV
+      - name: Check the installed POMs, binaries, sources and Javadoc
+        shell: bash
+        run: |
+          repo="$RUNNER_TEMP/release-repository"
+          local_repo="-Dmaven.repo.local=$repo"
+          ./mvnw -B -ntp "$local_repo" -Pcentral-release org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom -Doutput=target/effective-pom.xml
+          java scripts/CheckArtifacts.java --coordinates target/effective-pom.xml
+          ./mvnw -B -ntp "$local_repo" -Pcentral-release -pl :spancase-parent,:spancase-core,:spancase-langchain4j,:spancase-junit-jupiter clean install
+          java "$local_repo" scripts/CheckArtifacts.java --release "$CANDIDATE"
+
+          classifier="spancase-core-$CANDIDATE-sources.jar"
+          mv "$repo/dev/spancase/spancase-core/$CANDIDATE/$classifier" "$RUNNER_TEMP/$classifier"
+          if java "$local_repo" scripts/CheckArtifacts.java --release "$CANDIDATE" > "$RUNNER_TEMP/check.log" 2>&1; then
+            echo "Accepted a missing $classifier"
+            exit 1
+          fi
+          grep -F 'Missing installed file' "$RUNNER_TEMP/check.log" | grep -F "$classifier"
