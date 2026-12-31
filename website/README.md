@@ -23,9 +23,52 @@ npm run docs:dev
 ```
 
 Open [the development server](http://127.0.0.1:5173/spancase/) or use the URL
-printed in the terminal if the port is busy. Edit [the homepage](src/index.md)
-or [the guide](src/guide/getting-started.md) and check the live update.
-Stop the server with Ctrl+C.
+printed in the terminal if the port is busy. Edit [the homepage](src/index.md),
+[getting started](src/guide/getting-started.md) or an included guide such as
+[offline replay](../docs/deterministic-replay.md). Check the live update.
+Stop the server with Ctrl+C before building a production preview.
+
+## Publish a guide
+
+The [catalogue](.vitepress/catalog.mjs) is the allowlist and sidebar. Each
+entry gives a label, a route without a leading slash or extension, and the
+Markdown path from the repository root. Edit the original file in `docs/`
+or the [customer example](../examples/customer-lookup/README.md). Keep
+site-specific introductions in `website/src/`.
+
+Both development and build commands recreate the ignored `.staging/` directory
+from the listed files and the logo. Never edit that directory. Restart the dev
+server after changing the catalogue. To add a page, review it against the
+stable tag first, then add its row under the appropriate reader task. Keep
+secrets, recordings, build outputs and local configuration out of the site.
+
+- Write relative Markdown links for the original GitHub file. The renderer
+  maps included destinations to site routes, retaining heading fragments.
+  Other files and directories open on GitHub at the stable tag. **Page source**
+  and the [maintainer checklist](../docs/releasing.md) follow `main` so readers
+  can inspect the current documentation.
+- Keep development instructions out of the stable build. A short, clearly
+  labelled GitHub-only note can sit between `<!-- development-only -->`
+  and `<!-- end-development-only -->` on separate lines outside code fences.
+- The [architecture diagram](../docs/architecture.md) has one Mermaid source.
+  GitHub renders it directly. The site converts its labelled nodes and arrows
+  to a static diagram with a text description. If changing its flowchart
+  syntax, update [the renderer](scripts/markdown.mjs) and inspect both views.
+
+## Change the stable release
+
+1. After publication, confirm the release tag, notes and supported versions.
+   Set `stable` in [the catalogue](.vitepress/catalog.mjs) to the version without
+   the leading `v`. This selects the release notes, badges, checkout commands,
+   dependency versions and tagged source links. Site templates use
+   `__STABLE__`. Repository guides keep literal versions for GitHub.
+2. Compare the mapped sources with the new tag. Confirm the root README,
+   customer example, POM snippets and current notes describe the same release.
+   Review commands, workflow paths, Java line links and fixture links against
+   that tag. Preserve historical producer metadata and prior tags.
+3. Run the walkthrough and both preview checks below. Verify the homepage,
+   release, source links and diagram. Check that development-only capabilities
+   are omitted or clearly linked to separate development documentation.
 
 ## Build and preview
 
@@ -71,11 +114,12 @@ and the explanation includes `TOO_MANY_CALLS`. It swaps the two badges in
 an in-memory copy of the rendered homepage and checks that verification fails.
 The generated files stay unchanged.
 
-The check follows internal links on the homepage and guide. Each internal
+The check visits every mapped page and verifies its release and source links.
+It checks local destinations and heading fragments across the site. Each internal
 destination must stay under the configured base and return HTTP 200.
 Navigation and **Get started** must reach the local guide. The homepage
-resources link directly to its adoption section. The check verifies guide
-anchors and reads each step's commands, Java edits and expected output from
+resources link directly to its adoption section. The check reads each step's
+commands, Java edits and expected output from
 its rendered code blocks. It also repeats the duplicate lookup in an in-memory
 copy of the restore step and confirms that verification fails. It runs without
 Maven or external services.
@@ -90,12 +134,13 @@ article and supported scope links, including their destination headings.
 
 To exercise dead-link detection, temporarily add `[Missing](./missing-guide.md)`
 on its own line in `src/index.md`. The build must fail and identify the missing
-page. Remove the line before the next check.
+page. Also try changing a linked heading in an included guide. The preview
+check must reject the stale anchor. Restore the link and heading, then rebuild.
 
 To test frontmatter links, change only the homepage hero's `Get started`
 destination to `/guide/missing-hero`. Leave the navigation intact. Run
 `npm run docs:build` and then `npm run docs:check`. The preview check should
-report a 404 for the missing guide. Restore the action and repeat both
+report the unexpected destination. Restore the action and repeat both
 commands before committing.
 
 When changing the walkthrough, run the tagged example in a disposable clone.

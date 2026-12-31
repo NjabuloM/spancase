@@ -1,7 +1,7 @@
 # Test a customer lookup
 
 A Java agent returns `Example Customer`. Did it look up customer 42 once or
-twice? Run the [SpanCase v0.1.0 example](https://github.com/NjabuloM/spancase/blob/v0.1.0/examples/customer-lookup/README.md),
+twice? Run the [SpanCase v__STABLE__ example](../../../examples/customer-lookup/README.md),
 make the agent repeat the call and see which assertion catches it.
 The model runs locally and the directory is a stub. You need no API key.
 
@@ -17,13 +17,13 @@ The clone checks out the release tag. Git's detached HEAD message is expected.
 ::: code-group
 
 ```bash [Linux or macOS]
-git clone --branch v0.1.0 --depth 1 https://github.com/NjabuloM/spancase.git
+git clone --branch v__STABLE__ --depth 1 https://github.com/NjabuloM/spancase.git
 cd spancase
 ./mvnw -pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
 
 ```powershell [Windows PowerShell]
-git clone --branch v0.1.0 --depth 1 https://github.com/NjabuloM/spancase.git
+git clone --branch v__STABLE__ --depth 1 https://github.com/NjabuloM/spancase.git
 cd spancase
 .\mvnw.cmd -pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
@@ -45,7 +45,7 @@ could also skip the example.
 
 ## 2. Make the lookup fail
 
-Open [CustomerWorkflowTest.java](https://github.com/NjabuloM/spancase/blob/v0.1.0/examples/customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java)
+Open [CustomerWorkflowTest.java](../../../examples/customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java)
 in your checkout at
 `examples/customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java`.
 In `reviewPromptChange()`, find the line immediately after
@@ -85,7 +85,7 @@ lookups in one turn. Both return `Example Customer`, so
 `assertEquals(NAME, ask(run, REVISED))` still passes.
 
 <ContractResult status="FAILED" /> **Call count.** The next assertion checks
-the [scenario rules](https://github.com/NjabuloM/spancase/blob/v0.1.0/examples/customer-lookup/src/test/java/example/lookup/CustomerScenario.java).
+the [scenario rules](../../../examples/customer-lookup/src/test/java/example/lookup/CustomerScenario.java).
 The last two arguments below set the minimum and maximum to one call.
 
 ```java
@@ -174,7 +174,7 @@ The example builds its dependencies from source. For a separate Maven project,
 first inspect or save any recordings you want to keep. The `clean` phase
 removes the example's `target/` directory.
 
-From the restored **v0.1.0 checkout**, install the parent and three libraries
+From the restored **v__STABLE__ checkout**, install the parent and three libraries
 in your local Maven repository. This step can download additional build plugins.
 
 ::: code-group
@@ -189,7 +189,7 @@ in your local Maven repository. This step can download additional build plugins.
 
 :::
 
-The [release installation instructions](https://github.com/NjabuloM/spancase/blob/v0.1.0/docs/releases/0.1.0.md#installation-and-coordinates)
+The [release installation instructions](../../../docs/releases/__STABLE__.md#installation-and-coordinates)
 use locally built artifacts. This setup does not require SpanCase on Maven Central.
 The release targets a synchronous, sequential LangChain4j agent with JDK 21,
 LangChain4j 1.25.0, JUnit Jupiter 5.14.3 and Maven Surefire 3.5.4.
@@ -201,27 +201,27 @@ Both bring in `spancase-core` transitively.
 <dependency>
     <groupId>dev.spancase</groupId>
     <artifactId>spancase-langchain4j</artifactId>
-    <version>0.1.0</version>
+    <version>__STABLE__</version>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>dev.spancase</groupId>
     <artifactId>spancase-junit-jupiter</artifactId>
-    <version>0.1.0</version>
+    <version>__STABLE__</version>
     <scope>test</scope>
 </dependency>
 ```
 
 Start with one stubbed tool and a count rule. Then add an
-[argument contract](https://github.com/NjabuloM/spancase/blob/v0.1.0/docs/behavioral-contracts.md#check-the-customer-lookup)
+[argument contract](../../../docs/behavioral-contracts.md#check-the-customer-lookup)
 like `correct-customer` to catch a single call with the wrong ID.
 Capture only the arguments you need and review the recording before
-[approving a baseline](https://github.com/NjabuloM/spancase/blob/v0.1.0/docs/junit-scenarios.md#approve-a-baseline).
+[approving a baseline](../../../docs/junit-scenarios.md#approve-a-baseline).
 
 ## Optional provider test
 
 The steps above run without a provider. The separate
-[external model walkthrough](https://github.com/NjabuloM/spancase/blob/v0.1.0/examples/customer-lookup/README.md#verify-with-an-external-model)
+[external model walkthrough](../../../examples/customer-lookup/README.md#verify-with-an-external-model)
 requires explicit opt-in, `OPENAI_API_KEY` and `SPANCASE_OPENAI_MODEL`.
 It sends the synthetic question, tool definition and conversation including
 stub results to OpenAI over HTTPS. **Provider charges may apply.** Only run it

@@ -27,6 +27,6 @@ features:
 
 [Read the article on Hashnode](https://njabulo.hashnode.dev/your-ai-agent-got-the-right-answer-would-your-test-catch-a-duplicate-tool-call)
 
-[Explore the supported scope](https://github.com/NjabuloM/spancase/blob/v0.1.0/docs/architecture.md#supported-scope)
+[Explore the supported scope](../../docs/architecture.md#supported-scope)
 
 </div>
