@@ -192,9 +192,15 @@ Run `npm run docs:search` with Chrome installed against the last build.
 The [browser test](scripts/search.mjs) checks the empty state, switches
 offline, checks the first three results for `replay`, `TOO_MANY_CALLS`,
 `REPLAY_TOOL_MISMATCH` and `NOT_EVALUATED`, then reconnects to follow a
-result. When upgrading VitePress, review the [search template adjustments](.vitepress/search-accessibility.mjs)
-for the dialog, labels and keyboard selection. Repeat the keyboard checks
-and inspect the accessibility tree with the dialog open.
+result. At 375 px it checks that Enter on **Close search** dismisses the dialog
+and restores focus without navigating. Enter in the search field opens the selected result.
+
+When upgrading VitePress, review the [search template adjustments](.vitepress/search-accessibility.mjs)
+for the dialog, labels and keyboard selection. The build reports the component,
+pattern and match count if the upstream markup changes. Inspect that component
+and remove any fixes VitePress now provides. Update the remaining patterns
+and [template checks](scripts/search-accessibility.test.mjs), then repeat
+the keyboard checks and inspect the accessibility tree with the dialog open.
 
 The [publication settings](.vitepress/discovery.mjs) default to
 `https://njabulom.github.io/spancase/` as the planned production address.

@@ -58,11 +58,26 @@ export async function checkSearch(home) {
     page.off('request', record)
     assert.deepEqual(requests, [])
 
-    // Following a result can load a guide. Check its fragment and updated metadata.
     await page.context().setOffline(false)
+    const [query, target] = queries[0]
+    // The mobile close button precedes the input in the form. Enter must only dismiss it.
+    await page.setViewportSize({ width: 375, height: 812 })
+    await trigger.press('Enter')
+    assert.equal(await input.inputValue(), '')
+    await input.fill(query)
+    await dialog.getByRole('option', { selected: true }).waitFor()
+    await page.keyboard.press('Shift+Tab')
+    const close = dialog.getByRole('button', { name: 'Close search' })
+    assert.ok(await close.evaluate(button => button === document.activeElement))
+    assert.equal(await close.getAttribute('type'), 'button')
+    await page.keyboard.press('Enter')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.locator('#local-search button:focus').waitFor()
+    assert.equal(page.url(), home.href)
+
+    // Enter in the search field still opens the selected result.
     await page.keyboard.press('/')
     assert.equal(await input.inputValue(), '')
-    const [query, target] = queries[0]
     await input.fill(query)
     const link = new URL(target, home)
     await results.first().waitFor()
