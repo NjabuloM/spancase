@@ -848,7 +848,7 @@ As a maintainer, I want CI to demonstrate that each advertised scenario runs aga
 
 ### REL-01 — Establish publishing identity and verify the namespace
 
-**Status: In progress.** [ADR-008](docs/ADR/ADR-008-maven-publishing-identity.md) records namespace verification and the updated inventory. The [coordinate preflight](docs/releasing.md#check-maven-coordinates) passed. Confirm the controlling Central account or organisation and publisher access before staging.
+**Status: Complete.** [ADR-008](docs/ADR/ADR-008-maven-publishing-identity.md) records the verified `dev.spancase` namespace under **Spancase**, publisher access and the coordinate inventory. Repeat the [coordinate preflight](docs/releasing.md#check-maven-coordinates) and check publishing permissions before staging.
 
 As a maintainer, I want a verified namespace that the project can retain so that developers can depend on stable Maven coordinates.
 
@@ -858,7 +858,7 @@ As a maintainer, I want a verified namespace that the project can retain so that
 
 **Acceptance criteria**
 
-- [ ] Record the selected `groupId`, controlling account or organisation, recovery procedure and reason for the choice in a short architecture decision. Confirm the publisher can access that namespace in the [Central Portal](https://central.sonatype.com/).
+- [x] Record the selected `groupId`, controlling account or organisation, recovery procedure and reason for the choice in a short architecture decision. Confirm the publisher can access that namespace in the [Central Portal](https://central.sonatype.com/).
 - [x] For `dev.spancase`, demonstrate control of `spancase.dev` and obtain verified status through Sonatype. Website deployment is independent. If domain control is unavailable, document the verified GitHub namespace offered by the Portal and obtain a maintainer decision before changing coordinates.
 - [x] Check all four intended coordinates for existing releases or conflicting ownership. Record the result and the date. An unresolved namespace, ownership conflict or occupied target version stops staging.
 - [x] The effective group is consistent across the parent, children, managed dependencies, examples, artifact checks and proposed installation snippets. If the group changes, document the migration for users with locally installed `0.1.0` artifacts. Preserve Java package names unless separately justified.

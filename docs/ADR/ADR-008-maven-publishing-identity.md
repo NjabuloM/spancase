@@ -1,8 +1,8 @@
 # ADR-008: Maven publishing identity
 
-**Status:** Proposed. Namespace verified. Publisher access still needs confirmation.
+**Status:** Accepted
 
-**Date:** 2026-12-30
+**Date:** 2026-12-31
 
 **Decision owners:** SpanCase maintainers
 
@@ -16,15 +16,14 @@ historical recordings unchanged.
 
 ## Namespace verification
 
-On 2026-12-31 the [SpanCase maintainer](https://github.com/NjabuloM/spancase)
-reported completing [Sonatype namespace verification](https://central.sonatype.org/register/namespace/)
-for `dev.spancase` using `spancase.dev`. Google Public DNS returned four
-NS records and one TXT record for the domain that day. This supersedes
-the negative DNS responses on 2026-12-30. The Portal confirmation is the
-evidence of domain control. Website deployment is independent.
+On 2026-12-31 the publisher's signed-in [Central Portal](https://central.sonatype.com/)
+Publishing Settings listed `dev.spancase` as **Verified** under the
+**Spancase** organisation. This confirms the publisher can access the
+namespace. Only this summary is retained in the repository.
 
-The controlling Central account or organisation and the intended publisher's
-access still need confirmation. Keep staging blocked until both are recorded.
+The maintainer completed [Sonatype namespace verification](https://central.sonatype.org/register/namespace/)
+for `spancase.dev`. Google Public DNS returned four NS records and one TXT
+record on 2026-12-31. Website deployment is independent.
 
 ## Public checks on 2026-12-31
 
