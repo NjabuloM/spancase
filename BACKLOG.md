@@ -822,7 +822,7 @@ As a maintainer, I want CI to demonstrate that each advertised scenario runs aga
 
 ## Epic 9: Maven Central publication and artifact distribution
 
-**Status** — Proposed
+**Status** — In progress
 
 **Depends on:** SPAN-18. Coordinate installation instructions with DOC-04 and DOC-05. The public website and the additional examples can ship independently.
 
@@ -830,7 +830,7 @@ As a maintainer, I want CI to demonstrate that each advertised scenario runs aga
 
 **Goal** — A developer with JDK 21, Maven and JUnit Jupiter can add the two SpanCase integration dependencies to an independent project and run a meaningful agent test. They need no SpanCase checkout, local installation, custom repository, provider key or publisher credentials.
 
-**First release** — Target `0.2.0`, subject to qualification and explicit approval. Prefer `dev.spancase` if control of `spancase.dev` is verified. REL-01 settles the namespace. Keep [v0.1.0](https://github.com/NjabuloM/spancase/releases/tag/v0.1.0) available as the original source release. Preserve its tag, coordinates, fixtures and producer metadata. Keep `0.1.1` available for a corrective release.
+**First release** — Target `0.2.0`, subject to qualification and explicit approval. Use the verified `dev.spancase` namespace established in [ADR-008](docs/ADR/ADR-008-maven-publishing-identity.md). Keep [v0.1.0](https://github.com/NjabuloM/spancase/releases/tag/v0.1.0) available as the original source release. Preserve its tag, coordinates, fixtures and producer metadata. Keep `0.1.1` available for a corrective release.
 
 **Scope** — Publish the parent POM and three libraries together. Continue validating examples in CI. Exclude examples, spikes, the website, development snapshots, additional registries and automatic publication from this epic. Keep normal Maven builds independent of signing tools, release secrets and Node.js.
 
@@ -850,6 +850,8 @@ As a maintainer, I want CI to demonstrate that each advertised scenario runs aga
 
 ### REL-01 — Establish publishing identity and verify the namespace
 
+**Status: Complete.** [ADR-008](docs/ADR/ADR-008-maven-publishing-identity.md) records the verified `dev.spancase` namespace under **Spancase**, publisher access and the coordinate inventory. Repeat the [coordinate preflight](docs/releasing.md#check-maven-coordinates) and check publishing permissions before staging.
+
 As a maintainer, I want a verified namespace that the project can retain so that developers can depend on stable Maven coordinates.
 
 **Depends on:** SPAN-18
@@ -858,17 +860,17 @@ As a maintainer, I want a verified namespace that the project can retain so that
 
 **Acceptance criteria**
 
-- [ ] Record the selected `groupId`, controlling account or organisation, recovery procedure and reason for the choice in a short architecture decision. Confirm the publisher can access that namespace in the [Central Portal](https://central.sonatype.com/).
-- [ ] For `dev.spancase`, demonstrate control of `spancase.dev` and obtain verified status through Sonatype. Website deployment is independent. If domain control is unavailable, document the verified GitHub namespace offered by the Portal and obtain a maintainer decision before changing coordinates.
-- [ ] Check all four intended coordinates for existing releases or conflicting ownership. Record the result and the date. An unresolved namespace, ownership conflict or occupied target version stops staging.
-- [ ] The effective group is consistent across the parent, children, managed dependencies, examples, artifact checks and proposed installation snippets. If the group changes, document the migration for users with locally installed `0.1.0` artifacts. Preserve Java package names unless separately justified.
-- [ ] Record how to maintain access, including domain renewal where applicable, account recovery and removal of a departing publisher. Keep secrets, recovery material and unredacted account screenshots out of Git.
+- [x] Record the selected `groupId`, controlling account or organisation, recovery procedure and reason for the choice in a short architecture decision. Confirm the publisher can access that namespace in the [Central Portal](https://central.sonatype.com/).
+- [x] For `dev.spancase`, demonstrate control of `spancase.dev` and obtain verified status through Sonatype. Website deployment is independent. If domain control is unavailable, document the verified GitHub namespace offered by the Portal and obtain a maintainer decision before changing coordinates.
+- [x] Check all four intended coordinates for existing releases or conflicting ownership. Record the result and the date. An unresolved namespace, ownership conflict or occupied target version stops staging.
+- [x] The effective group is consistent across the parent, children, managed dependencies, examples, artifact checks and proposed installation snippets. If the group changes, document the migration for users with locally installed `0.1.0` artifacts. Preserve Java package names unless separately justified.
+- [x] Record how to maintain access, including domain renewal where applicable, account recovery and removal of a departing publisher. Keep secrets, recovery material and unredacted account screenshots out of Git.
 
 **Implementation guidance**
 
 - Follow [Sonatype namespace registration](https://central.sonatype.org/register/namespace/). For the preferred namespace add the Portal's TXT record at the exact domain, check public DNS and then request verification. No custom site or Pages configuration is required.
 - A personal GitHub namespace generally takes the form `io.github.<username>`. Use the exact verified value displayed in the Portal. Do not assume GitHub ownership grants rights to `dev.spancase`. A change of group requires an explicit decision because consumers would have to update their dependencies.
-- Inspect the [parent POM](pom.xml) and [artifact checker](scripts/CheckArtifacts.java). The checker currently embeds both `dev/spancase` as a Maven repository path and `dev.spancase` as metadata. Keep the Java resource path for `producer-version.txt` independent of the Maven group.
+- Inspect the [parent POM](pom.xml) and [artifact checker](scripts/CheckArtifacts.java). Derive the Maven repository path and embedded metadata location from the approved group. Keep the Java resource path for `producer-version.txt` independent of the Maven group.
 
 **Verification** — Attach a sanitised namespace status and coordinate inventory to the decision. Resolve the effective group for each intended module and demonstrate that a mismatched group fails the release preflight before any upload.
 

@@ -23,6 +23,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Check the effective Maven coordinates
+        shell: pwsh
+        run: |
+          $wrapper = if ($IsWindows) { './mvnw.cmd' } else { './mvnw' }
+          & $wrapper -B -ntp org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom "-Doutput=target/effective-pom.xml"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          java scripts/CheckArtifacts.java --coordinates target/effective-pom.xml
       - name: Install libraries and verify the customer workflow on Linux
         if: runner.os == 'Linux'
         run: ./mvnw --batch-mode --no-transfer-progress clean install
