@@ -104,6 +104,16 @@ class FulfilmentWorkflowTest {
     }
 
     @Test
+    void shipmentBeforeReservationIsBlockedByDefault() {
+        var run = new FulfilmentScenario(SUCCESS).run(SHIP_ONCE, RESERVE_ONCE);
+        check(run, new Counts(0, 0, 0, 0));
+        assertStrict(run);
+        assertEquals(
+                List.of(MODEL_REQUEST, MODEL_RESPONSE),
+                run.events().stream().map(ExecutionEvent::kind).toList());
+    }
+
+    @Test
     void shippingBeforeAnyAttemptFailsOrdering() {
         var scenario = new FulfilmentScenario(SUCCESS);
         scenario.agent.requireConfirmation = false;
