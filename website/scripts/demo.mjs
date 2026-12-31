@@ -51,6 +51,10 @@ async function checkRun(run, step) {
   assert.deepEqual(await summary.locator('[data-status]').evaluateAll(nodes => nodes.map(n => n.dataset.status)), step.statuses)
   assert.match((await summary.innerText()).replace(/\s+/g, ' '), step.finding)
   assert.equal(await summary.getByText(/answer matches the expected name/).count(), wrong ? 0 : 1)
+  const explanation = summary.locator('.sc-note').filter({
+    hasText: /walkthrough, reviewPromptChange\(\) checks the returned name\.\s+The linked regression test .*extra call/
+  })
+  assert.equal(await explanation.isVisible(), twice)
   assert.equal(await summary.locator('.sc-diff').count(), step.label === 'Revised prompt' ? 1 : 0)
   assert.equal(await summary.getByText(/Approval rejected/).count(), wrong ? 1 : 0)
   assert.equal(await run.getByRole('link', { name: 'Read the Java test' }).getAttribute('href'), testFile + '#' + step.lines)

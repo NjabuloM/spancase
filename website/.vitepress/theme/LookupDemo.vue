@@ -89,6 +89,8 @@ const events = computed(() => {
         <code class="sc-rule">count("one-lookup", tool(LOOKUP), 1, 1)</code>
         <p class="sc-note">The minimum and maximum are both one. A single model response requested two lookups.
           The second call triggered <code>TOO_MANY_CALLS</code> at event 4, counting from zero.</p>
+        <p class="sc-note">In the walkthrough, <code>reviewPromptChange()</code> checks the returned name.
+          The linked regression test verifies that SpanCase catches the extra call.</p>
       </template>
       <template v-else-if="run.id === 'wrong'">
         <p><ContractResult status="FAILED" /> <span><code>correct-customer</code> expected 42 and saw 43.</span></p>
