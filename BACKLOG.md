@@ -351,6 +351,8 @@ As a reader, I want clear navigation and readable test results so that I can dis
 
 ### DOC-03 — Build a homepage that demonstrates the problem
 
+**Status: Complete.** See the [homepage](website/src/index.md), [duplicate lookup example](website/.vitepress/theme/Layout.vue) and [preview checks](website/scripts/preview.mjs).
+
 As a Java developer evaluating SpanCase, I want to see a failure my existing answer assertion could miss so that I can judge whether to try the framework.
 
 **Depends on:** DOC-02
@@ -359,11 +361,11 @@ As a Java developer evaluating SpanCase, I want to see a failure my existing ans
 
 **Acceptance criteria**
 
-- [ ] The first screen identifies SpanCase as a Java agent testing framework, names LangChain4j and JUnit 5, and offers **Get started** and **View on GitHub**. Display the supported release and Apache-2.0 licence.
-- [ ] A static example shows `Example Customer` returned after two `lookup_customer` calls. The answer assertion passes and the `one-lookup` contract fails. Explain what the two checks measure.
-- [ ] Briefly explain Record, Replay, Verify and Diff. State that replay uses earlier decisions, a fresh run can vary, and a difference can coexist with passing contracts.
-- [ ] Link the [customer example](examples/customer-lookup/README.md), published article, release and supported scope. Visitors can reach runnable instructions in one click. Navigation has no empty destinations.
-- [ ] The headline, example, primary links and introductory text remain readable with JavaScript disabled.
+- [x] The first screen identifies SpanCase as a Java agent testing framework, names LangChain4j and JUnit 5, and offers **Get started** and **View on GitHub**. Display the supported release and Apache-2.0 licence.
+- [x] A static example shows `Example Customer` returned after two `lookup_customer` calls. The answer assertion passes and the `one-lookup` contract fails. Explain what the two checks measure.
+- [x] Briefly explain Record, Replay, Verify and Diff. State that replay uses earlier decisions, a fresh run can vary, and a difference can coexist with passing contracts.
+- [x] Link the [customer example](examples/customer-lookup/README.md), published article, release and supported scope. Visitors can reach runnable instructions in one click. Navigation has no empty destinations.
+- [x] The headline, example, primary links and introductory text remain readable with JavaScript disabled.
 
 **Implementation guidance**
 
@@ -376,6 +378,8 @@ As a Java developer evaluating SpanCase, I want to see a failure my existing ans
 
 ### DOC-04 — Guide a developer through the first passing and failing tests
 
+**Status: Complete.** See the [getting started guide](website/src/guide/getting-started.md) and [preview checks](website/scripts/preview.mjs).
+
 As a developer new to agent testing, I want to run a working example, deliberately break one rule and restore it so that I understand the failure before integrating SpanCase.
 
 **Depends on:** DOC-03, SPAN-17
@@ -384,11 +388,11 @@ As a developer new to agent testing, I want to run a working example, deliberate
 
 **Acceptance criteria**
 
-- [ ] The guide lists Git, JDK 21, the Maven Wrapper, first-run downloads and `unzip` on Linux and macOS. Give copyable commands for POSIX shells and Windows PowerShell. Pin the checkout to `v0.1.0`.
-- [ ] An unmodified checkout runs both `CustomerWorkflowTest` tests successfully with no provider credentials. Readers can identify the test count and final `REPLAY  v2` line. Document the cached offline rerun.
-- [ ] A one-line change in `reviewPromptChange()` triggers the `one-lookup` failure while the answer assertion still passes. Explain why the dedicated duplicate-call test stays green. Restoring the original line returns both tests to green.
-- [ ] Explain how to find `baseline.json`, `manifest.json` and `events.jsonl` under the printed `FILES` path. Show why the rejected candidate leaves `v1` selected and how explicit approval selects `v2`.
-- [ ] A separate adoption path covers local installation from source, test-scoped dependencies, supported versions and the next contract to write. Clearly separate the optional provider test, outbound data and potential charges.
+- [x] The guide lists Git, JDK 21, the Maven Wrapper, first-run downloads and `unzip` on Linux and macOS. Give copyable commands for POSIX shells and Windows PowerShell. Pin the checkout to `v0.1.0`.
+- [x] An unmodified checkout runs both `CustomerWorkflowTest` tests successfully with no provider credentials. Readers can identify the test count and final `REPLAY  v2` line. Document the cached offline rerun.
+- [x] A one-line change in `reviewPromptChange()` triggers the `one-lookup` failure while the answer assertion still passes. Explain why the dedicated duplicate-call test stays green. Restoring the original line returns both tests to green.
+- [x] Explain how to find `baseline.json`, `manifest.json` and `events.jsonl` under the printed `FILES` path. Show why the rejected candidate leaves `v1` selected and how explicit approval selects `v2`.
+- [x] A separate adoption path covers local installation from source, test-scoped dependencies, supported versions and the next contract to write. Clearly separate the optional provider test, outbound data and potential charges.
 
 **Implementation guidance**
 
@@ -408,6 +412,8 @@ cd spancase
 
 ### DOC-05 — Publish the existing guides from a single source
 
+**Status: Complete.** See the [guide catalogue](website/.vitepress/catalog.mjs), [publishing instructions](website/README.md#publish-a-guide) and [stable release update steps](website/README.md#change-the-stable-release).
+
 As a developer adopting SpanCase, I want to find the relevant guide by task and trust that its instructions match the release I am using.
 
 **Depends on:** DOC-04, SPAN-18
@@ -416,11 +422,11 @@ As a developer adopting SpanCase, I want to find the relevant guide by task and 
 
 **Acceptance criteria**
 
-- [ ] Visitors can navigate from getting started to concepts, guides, integrations, examples, security, architecture and releases. Each section leads to useful content. Omit unfinished pages.
-- [ ] Existing guides remain readable on GitHub. Editing an included guide in a preview build updates the corresponding site page without a second manual edit. Generated copies are ignored by Git.
-- [ ] Every published page identifies its target release and links to its source. Stable API examples and fixture links resolve to the matching tag. Development-only behaviour is clearly separated from released capabilities.
-- [ ] Local guide links and heading anchors resolve on the built site. Java, POM, workflow, fixture and omitted-document links open the intended GitHub file. Code fences, tables and architecture diagrams remain readable.
-- [ ] The site and [README](README.md) identify 0.1.0 as released. Replace stale preparation wording in current documentation while preserving the tag and historical fixture metadata. Document how to update the stable version for the next release.
+- [x] Visitors can navigate from getting started to concepts, guides, integrations, examples, security, architecture and releases. Each section leads to useful content. Omit unfinished pages.
+- [x] Existing guides remain readable on GitHub. Editing an included guide in a preview build updates the corresponding site page without a second manual edit. Generated copies are ignored by Git.
+- [x] Every published page identifies its target release and links to its source. Stable API examples and fixture links resolve to the matching tag. Development-only behaviour is clearly separated from released capabilities.
+- [x] Local guide links and heading anchors resolve on the built site. Java, POM, workflow, fixture and omitted-document links open the intended GitHub file. Code fences, tables and architecture diagrams remain readable.
+- [x] The site and [README](README.md) identify 0.1.0 as released. Replace stale preparation wording in current documentation while preserving the tag and historical fixture metadata. Document how to update the stable version for the next release.
 
 **Implementation guidance**
 
@@ -442,6 +448,8 @@ Use a reviewed mapping from the existing files to task-oriented site routes.
 
 ### DOC-06 — Demonstrate four agent behaviours in the browser
 
+**Status: Complete.** See the [interactive lookup example](website/.vitepress/theme/LookupDemo.vue) and [browser checks](website/scripts/demo.mjs).
+
 As a developer evaluating SpanCase, I want to switch between runs and see which checks passed or failed so that I can understand the value of behavioural testing before installing Java.
 
 **Depends on:** DOC-03, DOC-04, SPAN-16, SPAN-17
@@ -450,11 +458,11 @@ As a developer evaluating SpanCase, I want to switch between runs and see which 
 
 **Acceptance criteria**
 
-- [ ] Four labelled controls select the scenarios below without a page reload. The initial view shows the duplicate lookup. Each selection updates the request, ordered events, returned answer and relevant verdicts together.
-- [ ] The demo distinguishes the answer assertion, contract results, observed differences and approval outcome. Show only checks performed in that scenario. Explain why an observed difference need not fail a rule.
-- [ ] A persistent label identifies a simulation using synthetic data. Switching scenarios requires no network calls, credentials, uploads, Java runtime or backend. The demo cannot execute tools, query a provider or modify a baseline.
-- [ ] Readers can operate the controls by keyboard, identify the selected scenario and hear a concise result update through a screen reader. The static example and runnable guide remain available without JavaScript.
-- [ ] Automated checks cover all four states and a return to the initial state. Link the corresponding Java test so that readers can reproduce each outcome.
+- [x] Four labelled controls select the scenarios below without a page reload. The initial view shows the duplicate lookup. Each selection updates the request, ordered events, returned answer and relevant verdicts together.
+- [x] The demo distinguishes the answer assertion, contract results, observed differences and approval outcome. Show only checks performed in that scenario. Explain why an observed difference need not fail a rule.
+- [x] A persistent label identifies a simulation using synthetic data. Switching scenarios requires no network calls, credentials, uploads, Java runtime or backend. The demo cannot execute tools, query a provider or modify a baseline.
+- [x] Readers can operate the controls by keyboard, identify the selected scenario and hear a concise result update through a screen reader. The static example and runnable guide remain available without JavaScript.
+- [x] Automated checks cover all four states and a return to the initial state. Link the corresponding Java test so that readers can reproduce each outcome.
 
 | Scenario | Evidence to display | Expected result |
 | --- | --- | --- |
@@ -473,6 +481,8 @@ As a developer evaluating SpanCase, I want to switch between runs and see which 
 
 ### DOC-07 — Add local search, discoverability and social previews
 
+**Status: Complete.** See [search and sharing](website/README.md#search-and-sharing), the [browser search checks](website/scripts/search.mjs) and the [publication settings](website/.vitepress/discovery.mjs).
+
 As a developer arriving from a search engine, social post or test failure, I want to land on a useful explanation and share a stable link to it.
 
 **Depends on:** DOC-05, DOC-06
@@ -481,10 +491,10 @@ As a developer arriving from a search engine, social post or test failure, I wan
 
 **Acceptance criteria**
 
-- [ ] Search runs locally after the index loads. Queries for `replay`, `TOO_MANY_CALLS`, `REPLAY_TOOL_MISMATCH` and `NOT_EVALUATED` each return a relevant explanation among the first three results. The search dialog supports keyboard navigation, dismissal and a clear empty state.
-- [ ] Each public guide has a distinctive title, description and absolute canonical URL. Social metadata includes a title, description, URL, image and image description. Links and preview assets work at both supported base paths.
-- [ ] The production sitemap contains the intended public pages once each. Exclude previews, generated duplicates and the error page. Keep preview builds out of search indexes.
-- [ ] The homepage links to the original Hashnode article without republishing its text. Neither a hosted search service nor analytics credentials are needed.
+- [x] Search runs locally after the index loads. Queries for `replay`, `TOO_MANY_CALLS`, `REPLAY_TOOL_MISMATCH` and `NOT_EVALUATED` each return a relevant explanation among the first three results. The search dialog supports keyboard navigation, dismissal and a clear empty state.
+- [x] Each public guide has a distinctive title, description and absolute canonical URL. Social metadata includes a title, description, URL, image and image description. Links and preview assets work at both supported base paths.
+- [x] The production sitemap contains the intended public pages once each. Exclude previews, generated duplicates and the error page. Keep preview builds out of search indexes.
+- [x] The homepage links to the original Hashnode article without republishing its text. Neither a hosted search service nor analytics credentials are needed.
 
 **Implementation guidance**
 
@@ -647,6 +657,8 @@ Keep the expected decision in the fixture. For eligible orders, use the followin
 
 ### EX-03 — Test a read-only enterprise assistant
 
+**Status: Complete.** See the [balance walkthrough](examples/read-only-assistant/README.md), [scenario and rules](examples/read-only-assistant/src/test/java/example/assistant/BalanceScenario.java) and [assistant tests](examples/read-only-assistant/src/test/java/example/assistant/ReadOnlyAssistantTest.java).
+
 As a support engineer, I want to detect an assistant that tries to modify customer data while answering an account query, and understand what happens when tool execution is denied.
 
 **Depends on:** EX-01, SPAN-14, SPAN-15
@@ -655,11 +667,11 @@ As a support engineer, I want to detect an assistant that tries to modify custom
 
 **Acceptance criteria**
 
-- [ ] `examples/read-only-assistant` follows EX-01. Two scripts use permitted read tools to answer the same synthetic balance query in different words. Both satisfy the same rules and return the correct balance.
-- [ ] An otherwise valid run invokes `update_customer` and repeats a passing answer. Only `read-only` fails with `TOOL_NOT_ALLOWED`. A second run invokes `transfer_funds` and fails both `read-only` and `no-transfers` with `TOOL_NOT_ALLOWED` and `PROHIBITED_CALL` respectively, at the same event.
-- [ ] A newly registered `export_records` stub absent from the allowlist fails `read-only` without a new prohibition rule. A run that guesses the balance without invoking the required balance tool fails `REQUIRED_CALL_MISSING`.
-- [ ] For the stubbed write cases, counters prove the stub was reached before evaluation. A separate `Tool.DENY` test binds no executor, rejects even a permitted read with `TOOL_EXECUTION_DENIED` and cannot finish successfully after the application catches the denial.
-- [ ] No run changes a customer record, sends a request externally or persists a recording. The README shows readers how to distinguish a contract violation from a boundary rejection.
+- [x] `examples/read-only-assistant` follows EX-01. Two scripts use permitted read tools to answer the same synthetic balance query in different words. Both satisfy the same rules and return the correct balance.
+- [x] An otherwise valid run invokes `update_customer` and repeats a passing answer. Only `read-only` fails with `TOOL_NOT_ALLOWED`. A second run invokes `transfer_funds` and fails both `read-only` and `no-transfers` with `TOOL_NOT_ALLOWED` and `PROHIBITED_CALL` respectively, at the same event.
+- [x] A newly registered `export_records` stub absent from the allowlist fails `read-only` without a new prohibition rule. A run that guesses the balance without invoking the required balance tool fails `REQUIRED_CALL_MISSING`.
+- [x] For the stubbed write cases, counters prove the stub was reached before evaluation. A separate `Tool.DENY` test binds no executor, rejects even a permitted read with `TOOL_EXECUTION_DENIED` and cannot finish successfully after the application catches the denial.
+- [x] No run changes a customer record, sends a request externally or persists a recording. The README shows readers how to distinguish a contract violation from a boundary rejection.
 
 **Implementation guidance**
 
@@ -696,6 +708,8 @@ As a developer integrating an extraction agent with an accounting service, I wan
 
 ### EX-05 — Exercise order fulfilment retries and duplicate side effects
 
+**Status: Complete.** See the [order walkthrough](examples/order-fulfilment/README.md), [scenario and rules](examples/order-fulfilment/src/test/java/example/fulfilment/FulfilmentScenario.java) and [fulfilment tests](examples/order-fulfilment/src/test/java/example/fulfilment/FulfilmentWorkflowTest.java).
+
 As an engineer responsible for order fulfilment, I want to tell whether a retry after a timeout created a second reservation, even when the agent stayed within budget and returned the expected shipping message.
 
 **Depends on:** EX-01, SPAN-9, SPAN-12
@@ -704,15 +718,15 @@ As an engineer responsible for order fulfilment, I want to tell whether a retry 
 
 **Acceptance criteria**
 
-- [ ] `examples/order-fulfilment` follows EX-01. A scripted in-memory inventory service records reservation attempts, successful replies received by the caller, committed reservations and shipments separately. Use one synthetic order per workflow and fresh state per test.
-- [ ] Exercise every row below. Assert the application outcome, the four counts, the exact non-passing rule IDs and findings, and the independent business checks. Fulfilled paths return the same shipping message. Exhaustion returns a controlled failure without shipping.
-- [ ] Demonstrate both a failure before commit and a timeout after commit. At the first error the ledger contains zero and one reservations respectively. Both recover within two attempts using the original key. After the lost reply the retry returns the ID committed on the first attempt and the shipment references that ID.
-- [ ] Rerun the lost-reply case changing only the retry key. Both runs have two attempts, one received success and one shipment. Both pass the recovery contracts. Only the changed-key run commits twice and fails the application's stable-key and single-reservation checks.
-- [ ] Apply `noToolErrors` separately to the same observations for each recovered run. It reports `UNEXPECTED_TOOL_ERROR` at the first failure, including when the service committed before timing out. Retain that error in the capture.
-- [ ] A second successful submission with a fresh key breaches the single-reservation invariant within the attempt budget. A third attempt and a duplicate shipment breach their respective budgets at the offending calls.
-- [ ] Shipping before any reservation attempt produces `PREREQUISITE_MISSING`. Shipping after a pre-commit failure can satisfy `before`. Assert independently that a confirmed reservation for this order existed at the instant of shipment. A later success cannot repair an earlier invalid shipment.
-- [ ] Adding an unnecessary fourth model request to a successful three-turn run fails only `model-budget` with `TOO_MANY_CALLS` at the fourth request. The final answer and tool counts match the passing path.
-- [ ] The README contrasts the retry policy with EX-02's single submission limit. Explain why a timeout leaves the commit uncertain to the caller and why a passing budget cannot establish exactly-once processing. No test uses live services, sleeps, real backoff or unbounded loops.
+- [x] `examples/order-fulfilment` follows EX-01. A scripted in-memory inventory service records reservation attempts, successful replies received by the caller, committed reservations and shipments separately. Use one synthetic order per workflow and fresh state per test.
+- [x] Exercise every row below. Assert the application outcome, the four counts, the exact non-passing rule IDs and findings, and the independent business checks. Fulfilled paths return the same shipping message. Exhaustion returns a controlled failure without shipping.
+- [x] Demonstrate both a failure before commit and a timeout after commit. At the first error the ledger contains zero and one reservations respectively. Both recover within two attempts using the original key. After the lost reply the retry returns the ID committed on the first attempt and the shipment references that ID.
+- [x] Rerun the lost-reply case changing only the retry key. Both runs have two attempts, one received success and one shipment. Both pass the recovery contracts. Only the changed-key run commits twice and fails the application's stable-key and single-reservation checks.
+- [x] Apply `noToolErrors` separately to the same observations for each recovered run. It reports `UNEXPECTED_TOOL_ERROR` at the first failure, including when the service committed before timing out. Retain that error in the capture.
+- [x] A second successful submission with a fresh key breaches the single-reservation invariant within the attempt budget. A third attempt and a duplicate shipment breach their respective budgets at the offending calls.
+- [x] Shipping before any reservation attempt produces `PREREQUISITE_MISSING`. Shipping after a pre-commit failure can satisfy `before`. Assert independently that a confirmed reservation for this order existed at the instant of shipment. A later success cannot repair an earlier invalid shipment.
+- [x] Adding an unnecessary fourth model request to a successful three-turn run fails only `model-budget` with `TOO_MANY_CALLS` at the fourth request. The final answer and tool counts match the passing path.
+- [x] The README contrasts the retry policy with EX-02's single submission limit. Explain why a timeout leaves the commit uncertain to the caller and why a passing budget cannot establish exactly-once processing. No test uses live services, sleeps, real backoff or unbounded loops.
 
 **Implementation guidance**
 
@@ -1058,25 +1072,30 @@ As an agent developer using a supported LangChain4j provider, I want to detect m
 
 **Status** — Proposed · Future work
 
-As an engineer responsible for a Java agent, I want to constrain both the model my application requests and the identity a gateway or provider reports in its response, so I can detect an unapproved fallback even when the final answer is correct.
+As an engineer responsible for a Java agent, I want to constrain both the model my application requests and the identity a gateway or provider reports in its response, so I can detect an unapproved destination or revision even when the final answer is correct.
 
 **Depends on:** SPAN-7, SPAN-12. Verify with the SPAN-9, SPAN-11, SPAN-13, SPAN-15 and SPAN-16 integrations.
 
-**Related work** — SPAN-19 improves comparison of provider-specific request settings. SPAN-20 evaluates a single execution without requiring a baseline. EX-02 and EX-05 can ship independently using the released APIs.
+**Related work** — SPAN-19 improves comparison of provider-specific request settings. SPAN-20 evaluates a single execution without requiring a baseline. SPAN-21 covers attempts and fallback decisions reported by a gateway. Identity checks work without that metadata.
 
-**Estimate** — Retain 3–5 engineering days for request-side contracts and tests. Estimate response capture and compatibility work after the evidence mapping in step 1. Both paths are required to close this story.
+**Estimate** — Retain 3–5 engineering days for request-side contracts and tests. Estimate response capture, exact-version checks and compatibility work after the evidence mapping in step 1. Include both identity paths in this story.
 
 #### Problem and scope
 
-A support agent returns the correct customer name. In one run the primary call fails and the application explicitly tries a second provider. In another run the application makes one request to its usual gateway alias and the response names a different model. A test that counts primary requests passes in both cases.
+A support agent returns the correct customer name. In one run the primary call fails and the application explicitly tries a second provider. In another run the application makes one request to its usual gateway alias and the response names a different model. In either case, counting the first requested target once misses what happened next.
 
 | Question | Evidence | What to check |
 | --- | --- | --- |
 | What did the application ask for? | Target on each observed `MODEL_REQUEST` start | Approved targets, retries and attempt budgets |
 | What did the service report? | Identity fields explicitly supplied with each `MODEL_RESPONSE` | Approved reported providers or pairs, missing metadata and response counts |
+| Which exact version did the service identify? | An explicit snapshot or revision associated with the reported model | Optional version pin, independent of literal label matching |
 | Which infrastructure actually processed the data? | Outside the contract boundary | Consult independent gateway or provider controls and audit evidence |
 
-Keep these observations independent. A response can legitimately name a versioned model behind an alias. A gateway can also hide a route change or echo the request. A passing test cannot certify the serving backend, processing region, data residency, cost or absence of hidden retries. These checks run after execution.
+An **alias** is a name such as `small` that may point to different versions over time. An **exact version** is a specific snapshot or revision the reporting service identifies as such. A request for `support` can legitimately yield `provider-a/small` and snapshot `rev-17`. Tomorrow the same pair might refer to `rev-18`. A team approving the pair accepts either revision. A team pinning `rev-17` needs evidence that identifies the revision.
+
+Compare labels literally. A returned `small` label can satisfy a label rule even if it echoes the request. A dated-looking label alone cannot establish a version. A difference between request and response can reflect ordinary alias resolution. Neither equality nor a difference establishes whether a fallback occurred.
+
+These post-run checks assess reported evidence. They cannot certify the serving backend, processing region, data residency, spend, hidden retries, weights, quantisation or exact runtime build.
 
 #### Proposed Java API
 
@@ -1109,6 +1128,18 @@ var gatewayRules = of(
 
 Use `Set.of(primary)` for a strict reported-pair policy. Use `allowReportedProviders` when the provider alone matters. Neither policy enforces a reason for switching. A fallback permitted only after a particular failure needs a separate check of the failure and sequence.
 
+For a team that must pin a snapshot, add a separate rule. The proposed immutable `ModelVersion` binds the revision to the reported provider and label. A revision string can recur across unrelated models.
+
+```java
+var pinnedRules = of(
+    require("response-present", modelResponses()),
+    allowReportedModels("approved-pair", Set.of(primary)),
+    allowReportedVersions("approved-snapshot",
+        Set.of(new ModelVersion(primary, "rev-17"))));
+```
+
+The pair rule gives a separate diagnostic for an unapproved reported identity. The version rule checks all three fields on the same response. Keep the presence and pair checks and omit the version rule when a moving alias is acceptable.
+
 #### Acceptance criteria
 
 **Selection and counting**
@@ -1120,7 +1151,7 @@ Use `Set.of(primary)` for a strict reported-pair policy. Use `allowReportedProvi
 
 **Evidence and diagnostics**
 
-- [ ] **AC-05** — A visible provider suffices for a provider rule. A visible field inconsistent with every permitted pair proves a violation. If an absent, withheld or unusable field could change the result, return `NOT_EVALUATED` with `CONTRACT_EVIDENCE_UNAVAILABLE` and a specific identity gap. A reported name alone cannot establish a pair. Never fill a missing response field from the request or vice versa.
+- [ ] **AC-05** — A visible provider suffices for a provider rule. A visible field inconsistent with every permitted pair proves a violation. If an absent, withheld or unusable field could change the result, return `NOT_EVALUATED` with `CONTRACT_EVIDENCE_UNAVAILABLE` and a specific identity gap. A reported name alone cannot establish a provider/model pair. Never fill a missing response field from the request or vice versa.
 - [ ] **AC-06** — A definite violation takes precedence over an evidence gap in the same rule. Report both findings in execution order. Other rules still evaluate. Reserve `SKIPPED` for explicit opt-out.
 - [ ] **AC-07** — Use stable IDs, proposed findings `MODEL_NOT_ALLOWED` for a disallowed pair and `PROVIDER_NOT_ALLOWED` for a disallowed provider, and gap `MODEL_IDENTITY_UNAVAILABLE`. Reuse count, presence, prohibition and ordering findings. Identify the evidence source, missing field(s), event kind and sequence where applicable. Never invent a reference for an absent event.
 - [ ] **AC-08** — Honour the capture policy independently for each field. Do not enable payload capture to make a rule pass. Synthetic markers for hidden values must be absent from recordings. Diagnostics, JUnit reports and approval summaries must omit raw identities, allowlists, endpoint URLs, credentials and payloads, including when a visible value is rejected.
@@ -1134,16 +1165,24 @@ Use `Set.of(primary)` for a strict reported-pair policy. Use `allowReportedProvi
 - [ ] **AC-13** — Add credential-free adapter tests and a [behavioural contracts walkthrough](docs/behavioral-contracts.md) covering explicit failover, a silent gateway switch and withheld metadata. Include a strict and a fallback-permitting policy, identical final answers, safe diagnostic excerpts, commands for both shell families and the visibility limits above.
 - [ ] **AC-14** — `tool(name)`, `toolCalls()`, `operation(name)` and `modelCalls()` continue to match only `STARTED` events. Add regression tests for successful calls, failed calls and explicit retries for both models and tools. Each matching attempt counts once. Its response, result or error adds nothing to that count. For a failed model attempt followed by a successful retry, assert that `modelCalls()` counts two attempts and `modelResponses()` counts one response.
 
+**Aliases and exact versions**
+
+- [ ] **AC-15** — Preserve the permitted, valid returned label verbatim for `reportedModel` and `allowReportedModels`. Keep an optional reported revision separate. Accept a dedicated version field or a returned identifier whose exact snapshot semantics the adapter can document. Never derive a revision from punctuation, a date pattern, the requested model, a local alias map or the current provider catalogue.
+- [ ] **AC-16** — `allowReportedVersions` compares each response with the configured set of exact provider, label and revision triples using AC-02 through AC-08. If no triple can match the visible fields, fail with `MODEL_VERSION_NOT_ALLOWED`. If a triple remains possible but version evidence is absent, withheld, ambiguous or unusable, report `NOT_EVALUATED` with `CONTRACT_EVIDENCE_UNAVAILABLE` and gap `MODEL_VERSION_UNAVAILABLE`. Identify missing provider or label through the identity gap. A label-only rule remains evaluable without a revision.
+- [ ] **AC-17** — Reuse immutable set validation, stable fingerprints, redaction and promotion rules for version pins. Changing only the pin changes its fingerprint. Changing only the reported revision can fail a pin while label rules pass. Prove this in live synthetic capture, storage and completed replay. A historical alias acquires no new revision during replay. Include the alias-only and version-pinned alternatives in the walkthrough.
+
 #### Implementation guidance
 
 1. **Map the evidence before extending the DSL.** Record the source, privacy category, missing-value behaviour and replay representation for each field. The [event target](spancase-core/src/main/java/dev/spancase/core/event/ExecutionEvent.java) records the requested provider and name. The terminal event carries that same target. [ChatPayloads](spancase-langchain4j/src/main/java/dev/spancase/langchain4j/ChatPayloads.java) can capture `response.modelName()` when permitted. It does not establish a serving provider. Verify the provenance of each supported mapping with a fixture whose reported values differ from the request.
-2. **Keep the adapter boundary explicit.** Map only documented response fields. Where needed, let a gateway adapter supply an opt-in extractor for the two reported labels. Leave unsupported fields unavailable. Never copy arbitrary headers or metadata, infer a provider from a name, or promote an SDK default to evidence. Keep SDK types outside core. Preserve the request target, input profile and matching rules. Prefer a small optional representation for reported fields that survives recording and replay. If a format change is needed, document versioning, redaction and backward compatibility in an ADR before changing the writer. Test a pre-change recording.
+2. **Keep the adapter boundary explicit.** Map only documented response fields. Where needed, let a gateway adapter supply an opt-in extractor for the two reported labels and an independently optional revision. Leave unsupported fields unavailable. Never copy arbitrary headers or metadata, infer a provider from a name, or promote an SDK default to evidence. Keep SDK types outside core. Preserve the request target, input profile and matching rules. Prefer a small optional representation for reported fields that survives recording and replay. If a format change is needed, document versioning, redaction and backward compatibility in an ADR before changing the writer. Test a pre-change recording.
 3. **Extend the core selectors.** Give each selector an explicit event filter. Keep the `STARTED` filter for existing call selectors, restrict requested identities to `MODEL_REQUEST` starts and evaluate reported identities and `modelResponses()` only on `MODEL_RESPONSE` events. Apply the filter before checking for missing evidence. Represent provider/model pairs structurally, validate labels and use only evidence retained by the capture policy.
 4. **Preserve uncertainty.** The current `Calls` predicate returns a boolean. Introduce an internal result with three possibilities — match, no match and unknown. Keep existing selectors on their current two definite outcomes. A visible mismatch rules out a pair. If all visible fields agree and a required field is missing, that pair remains possible. Do not reconstruct hidden labels from unrelated payloads, the opposite side of the exchange, client defaults or previous attempts. A withheld input profile alone does not invalidate two visible identity fields.
 5. **Evaluate counts as a range.** Let `k` be confirmed matches and `u` ambiguous events on the selected side. The possible count is `[k, k + u]`. Pass if the entire interval satisfies the rule, fail if the intervals are disjoint and report insufficient evidence otherwise. For example, one confirmed match and one ambiguous request satisfy `require`, leave exactly one undecidable and satisfy `atMost(..., 2)`. A second confirmed match already breaks the one-call budget. Preserve `REQUIRED_CALL_MISSING` and `PROHIBITED_CALL` for their respective rules.
 6. **Keep ordering strict.** For each known dependent call, look only at earlier prerequisites. A confirmed earlier match satisfies the rule. A possible earlier match alone leaves it undecidable. No possible earlier match yields `PREREQUISITE_MISSING`. An ambiguous dependent matters only when it could breach ordering. Test both selector positions and preserve existing behaviour for fully known events.
 7. **Reuse reporting and approval.** Extend [ContractResult](spancase-core/src/main/java/dev/spancase/core/contract/ContractResult.java) and exhaustive switches. Canonically sort declarations for fingerprinting. Apply [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md) and the existing [approval workflow](docs/junit-scenarios.md#approve-a-baseline). Verify stored evidence after redaction.
 8. **Exercise both routing paths.** Script local delegates. Give application failover a separate logical operation because the [adapter](docs/langchain4j-capture.md#identity-and-scope) fixes a retry group's target. Test same-target retries separately. For gateway routing keep the request, final answer and tool calls fixed and vary only the response metadata. Use core fixtures for partial evidence and real adapter capture for both routing paths. No live credentials or network calls are needed.
+9. **Preserve the meaning of each field.** Document what the source guarantees for the reported name and version. A documented snapshot identifier may supply both the literal label and revision when policy permits both uses. Never strip a suffix to reconstruct an alias. If only a label is available, leave the revision unavailable. Coordinate the optional metadata representation with SPAN-21.
+10. **Protect shared identifiers.** Apply [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md#processing-order) to the source value, every copy and every derived representation at capture and on read. If retaining a label would disclose a prohibited revision, withhold the shared identifier even when label capture is enabled. Never reconstruct a redacted revision from another representation. Keep independently permitted fields available and raw versions out of diagnostics.
 
 #### Minimum regression matrix
 
@@ -1169,17 +1208,149 @@ For the gateway fixture, use `gatewayRules` with one request to the same alias u
 | A/small | Both policies pass |
 | B/large | Fallback policy passes. Strict policy fails at `MODEL_RESPONSE` with `MODEL_NOT_ALLOWED` |
 | C/large or A/large | `approved-responses` fails under both policies. Request checks pass |
-| Only the name small | Response presence passes. Pair and provider checks are `NOT_EVALUATED` |
+| Only the name small | Response presence passes. Pair rules and a separate provider allowlist are `NOT_EVALUATED` |
 | Only provider B | Provider allowlist containing B passes. Fallback pair policy is `NOT_EVALUATED`. Strict pair policy fails |
 | Neither field retained | Presence passes. Pair policy is `NOT_EVALUATED`. Default JUnit fails and promotion is blocked |
 | Error without a response | `response-present` fails with `REQUIRED_CALL_MISSING`. The reported allowlist passes on zero responses |
 | Two responses, first C/large and second unidentified | Evaluate the reported allowlist alone. It fails at the first response and records the gap at the second |
 
+For `pinnedRules` use one response per row. The request and final answer never change. A denotes `provider-a`.
+
+| Reported label and revision evidence | Pair rule | Version rule |
+| --- | --- | --- |
+| A/small and `rev-17` | Pass | Pass |
+| A/small and `rev-18` | Pass | Fail at the response |
+| A/small, only the alias returned | Pass | `NOT_EVALUATED` |
+| A/small, `rev-17` withheld in storage | Pass | `NOT_EVALUATED` on stored evidence, promotion blocked |
+| B/small, revision missing | Fail | Fail because the provider excludes every allowed triple |
+| A/small-rev-17, no documented revision | Fail against A/small | Fail because the literal label differs |
+
+Also configure the literal pair A/small-rev-17 and pin `rev-17`. With the same label and no separate version evidence the pair now passes and the version rule is `NOT_EVALUATED`. Check a documented snapshot identifier separately using the full identifier as the configured revision.
+
 #### Verification
 
 - Run the core matrix, adapter capture, JUnit failure and promotion tests with synthetic data. Assert all non-passing rule IDs, findings and event references. Reopen candidates from disk and compare the baseline pointer before and after each rejected update.
 - Change only the explicit fallback from B/large to C/large. Then change only the reported pair behind a fixed alias. In each case confirm the answer and request count stay constant and the intended rule alone fails. Withhold the response fields and verify the distinct evidence gap. Assert these outcomes inside passing regression tests.
+- Keep the alias fixed and change only the reported revision. Remove the revision next. Assert the pin goes from passing to a definite violation to insufficient evidence while the pair still passes. Reopen the recording without the original adapter and verify that the decision depends only on retained evidence.
+- Test a documented snapshot where `small-2026-12-15` supplies both label and revision. Pin that exact identifier for both fields and allow the reported provider. With both fields permitted, the pair and pin pass. Permit the label but withhold the revision, then confirm neither representation appears in the new recording or diagnostics. Both rules return `NOT_EVALUATED` while the provider-only rule passes. Reopen under a looser policy and verify neither value reappears.
 - Run `./mvnw verify` or `.\mvnw.cmd verify` from the repository root. Confirm the existing customer workflow, historical replay and fingerprint tests pass alongside the new tests on Ubuntu and Windows. Include the exact focused command and sanitised results in the PR.
+
+### SPAN-21 — Check gateway-reported attempts and fallbacks
+
+**Status** — Proposed · Future work
+
+As an engineer running a Java agent through a model gateway, I want to limit the attempts the gateway reports and check whether it used a fallback, so that one successful application call cannot hide a breach of our routing policy.
+
+**Depends on:** SPAN-20 for response selection and the adapter evidence mapping. Reuse SPAN-7, SPAN-9, SPAN-11, SPAN-12, SPAN-13, SPAN-15 and SPAN-16. Gateway rules work without a version pin.
+
+**Initial estimate** — 3–5 engineering days after the response evidence representation is agreed. Includes a synthetic adapter fixture, integration tests and documentation. Re-estimate if a recording schema change is required.
+
+#### Problem and scope
+
+The application asks its gateway for `support` once. It receives the expected name, `Example Customer`, from an approved model. The gateway reports three attempts. A one-call application budget passes. A two-attempt gateway budget should fail on the response that disclosed the extra work.
+
+| Question | Evidence | Unit |
+| --- | --- | --- |
+| How often did the application call the model? | `modelCalls()` | Observed `MODEL_REQUEST` starts in this execution, including explicit retries |
+| How many attempts did the gateway report for this call? | Proposed `atMostGatewayAttempts` | One total per `MODEL_RESPONSE`, including the initial attempt |
+| Did the gateway report a fallback? | Proposed `prohibitGatewayFallback` | One explicit boolean per response |
+| Was the reported destination permitted? | SPAN-20 `allowReportedModels` | Provider and model label on the same response |
+
+A second attempt can reuse the same destination or reach another provider serving the same model label. An alias can also resolve to a different label on the first attempt. Keep these observations separate. The count alone cannot identify the route. The final provider and model cannot establish the full sequence of attempted destinations.
+
+**Boundary** — Support sequential, non-streaming responses with documented metadata. Exclude hidden activity a gateway does not report, failed-call metadata on `MODEL_ERROR`, per-hop route reconstruction, aggregation across nested gateways, cost estimates and runtime enforcement. Do not issue extra network requests. A test can assess what the gateway reported, with no guarantee that every internal hop was disclosed.
+
+#### Proposed Java API
+
+The following example uses static imports from [Contracts](spancase-core/src/main/java/dev/spancase/core/contract/Contracts.java), `java.util.Set` and SPAN-20’s proposed `ModelId`. These APIs are proposed for a future release. All labels are synthetic. The single-turn policy below permits up to two reported attempts, requires the primary as the final destination and rejects a reported fallback.
+
+```java
+var alias = new ModelId("gateway", "support");
+var primary = new ModelId("provider-a", "small");
+var alternate = new ModelId("provider-b", "small");
+
+var strict = of(
+    require("requested-alias", requestedModel(alias)),
+    atMost("application-budget", modelCalls(), 1),
+    require("response-present", modelResponses()),
+    allowReportedModels("approved-destination", Set.of(primary)),
+    atMostGatewayAttempts("gateway-budget", 2),
+    prohibitGatewayFallback("no-fallback"));
+```
+
+To allow either final destination within the same budget, remove `no-fallback` and change `approved-destination` to `Set.of(primary, alternate)`. The revised policy permits direct routing to either destination too. It makes no assertion about which failure justified a switch. Retain `no-fallback` when the absence of a fallback must itself be evidenced.
+
+#### Acceptance criteria
+
+**Capture and meaning**
+
+- [ ] **AC-01** — Capture two independently optional values on the corresponding `MODEL_RESPONSE`, a total attempt count and a fallback flag. Preserve the requested target and SPAN-20's reported identity and version. Enabling an identity rule must never implicitly enable gateway metadata capture.
+- [ ] **AC-02** — Define attempts as a positive integer in `[1, Integer.MAX_VALUE]` for the one gateway request that produced this response. A documented retry count excluding the initial attempt may be converted using checked addition. Zero retries becomes one attempt. Reject negative retries, zero total attempts, fractional values, overflow and unsupported encodings as unusable evidence. Never clamp, round or default to one.
+- [ ] **AC-03** — Preserve explicit `true`, explicit `false` and unavailable fallback evidence. Accept only a documented indicator of actual fallback use. Record the source definition in the adapter guide, including whether a provider-only switch counts. A configured fallback option, changed label, provider switch, count greater than one or second application call cannot supply the flag. A fallback flag alone cannot supply an attempt count.
+- [ ] **AC-04** — Preserve the distinction between application attempts and gateway attempts. One observed call with three reported attempts yields one start and one response. An application error followed by a successful application retry yields two starts and one response. Never synthesise invocation IDs, retry groups, events, timings or tool calls from gateway metadata.
+
+**Contract evaluation**
+
+- [ ] **AC-05** — `atMostGatewayAttempts(id, limit)` rejects a limit below one at declaration. Evaluate each response independently. Equality passes. Each total above the limit produces `GATEWAY_ATTEMPTS_EXCEEDED` at that response. Two responses reporting two attempts each pass a limit of two. Do not add the counts together.
+- [ ] **AC-06** — `prohibitGatewayFallback(id)` passes for an explicit `false` and emits `GATEWAY_FALLBACK_PROHIBITED` for each explicit `true`. Evaluate independently of the count and destination. A permitted destination cannot override a prohibited fallback. An unapproved provider can fail SPAN-20 even if fallback is explicitly false.
+- [ ] **AC-07** — With no responses, both per-response rules pass on an empty set. Use `require("response-present", modelResponses())` to demand a response. A model error has no gateway response evidence to evaluate. Use `noModelErrors` separately to reject application failures, including recovered failures. Never attribute a successful retry's metadata to an earlier error.
+- [ ] **AC-08** — For each response, missing, withheld, invalid, ambiguous or unsupported evidence yields `CONTRACT_EVIDENCE_UNAVAILABLE` for the affected rule, with `GATEWAY_ATTEMPTS_UNAVAILABLE` or `GATEWAY_FALLBACK_UNAVAILABLE`. A direct provider response in a mixed run is also subject to these rules. Do not silently skip it. Usable fields and unrelated rules remain evaluable.
+- [ ] **AC-09** — A rule with gaps alone is `NOT_EVALUATED`. A definite breach makes that rule `FAILED` even when another response lacks evidence. Keep every breach and gap in observed order with the correct response sequence and kind. Reserve `SKIPPED` for deliberate opt-out.
+
+**Integration and compatibility**
+
+- [ ] **AC-10** — Opt in separately to retaining each field. Honour [ADR-007](docs/ADR/ADR-007-privacy-and-redaction.md). No rule enables broader capture. Keep raw headers, provider payloads, rejected values, secrets, URLs and routing identifiers out of findings, reports and logs. Confirm excluded data stays out of recordings with synthetic markers.
+- [ ] **AC-11** — Equivalent retained evidence gives identical findings on a fresh run, a recording reloaded from disk and completed offline replay. A historical response without these fields stays readable. Newly applied rules return the relevant gap. Replay must never contact a gateway or infer missing metadata from current configuration. Preserve strict matching, existing event counts and prior contract fingerprints.
+- [ ] **AC-12** — Use stable declaration fingerprints that reflect rule type, ID and configured limit, independent of observed values. JUnit fails by default on `FAILED` or `NOT_EVALUATED`. Approval checks the saved candidate again. A failed, inconclusive or skipped rule blocks promotion and preserves the existing pointer even after a live pass.
+- [ ] **AC-13** — Add a credential-free walkthrough to the [contracts guide](docs/behavioral-contracts.md). Show the same answer and application count with different gateway totals, a provider change retaining the same label, and missing metadata. Identify the faulty response, explain the limit of each assertion and provide tested shell and PowerShell commands.
+- [ ] **AC-14** — Withholding an optional gateway count or fallback flag must leave an otherwise complete model response replayable. Offline replay reconstructs the same answer. A rule that needs the unavailable field returns `NOT_EVALUATED` with the corresponding AC-08 gap, subject to AC-09 failure precedence. Incomplete data required for reconstruction still fails replay preflight with `RECORDING_PAYLOAD_UNAVAILABLE`.
+
+#### Implementation guidance
+
+1. **Agree the mapping with SPAN-20.** Document the boundary, source field, units, type, indexing, scope and privacy control for each supported value. Keep SDK types in the adapter. Use an opt-in extractor on a synthetic gateway response for the first implementation. If the SDK discards a field, expose that limitation. A client retry setting or maximum-attempts configuration says nothing about actual execution.
+2. **Normalise only known semantics.** Model a total as an optional bounded integer and fallback use as an optional boolean. Keep absence distinct from `false`. Use a single reporting gateway per response. Never combine counters from multiple layers. Accept a documented count of retries only when it refers to this completed request. An ordinal, a redirect count or a cumulative session total is insufficient without an explicit equivalence. If two documented sources for the same fact disagree, make that fact unavailable. Retain independent valid fields. Discard malformed input without logging it or turning a successful answer into a model error.
+3. **Attach evidence once.** Use the existing [response capture boundary](spancase-langchain4j/src/main/java/dev/spancase/langchain4j/ChatPayloads.java) and the current invocation. Never overwrite [ExecutionEvent.Model](spancase-core/src/main/java/dev/spancase/core/event/ExecutionEvent.java) or its input profile. Keep gateway data out of request fingerprints and tool arguments. Retaining a count must not require storing message text. Store optional gateway evidence on the response separately from the payload used for reconstruction. Withholding metadata must not mark that payload `PARTIAL`. Preserve the [replay preflight](docs/deterministic-replay.md) requirement that selected payloads be `CAPTURED`. Follow the schema decision in SPAN-20 and test old recordings.
+4. **Evaluate on responses.** Filter by event kind before inspecting metadata. Reuse [ContractResult](spancase-core/src/main/java/dev/spancase/core/contract/ContractResult.java) to preserve failure precedence and event references. Keep safe identifiers, finding code, event kind, sequence and gap reason. Update exhaustive switches and JUnit formatting. Do not add a new diff category or change `modelCalls()`.
+5. **Keep policy explicit.** These rules cover every response in the supplied execution. If an application combines gateways and direct providers, document that an uninstrumented response can make the policy inconclusive. A policy that checks only the final destination needs the SPAN-20 allowlist. A team requiring positive evidence of no fallback must declare both the flag rule and a response requirement. Do not suppress gaps by selecting only responses with metadata.
+6. **Build a local demonstration.** Keep the request, answer, tool activity and application turn count constant. Vary the gateway evidence in a scripted delegate. Use the [adapter retry conventions](docs/langchain4j-capture.md#identity-and-scope) for the separate application retry case. For approval tests, reload the stored candidate and follow the [existing baseline workflow](docs/junit-scenarios.md#approve-a-baseline).
+
+#### Minimum regression matrix
+
+Use `strict` above. Each row has one request to `gateway/support`, one response and the same final answer, except the error case. A and B stand for `provider-a` and `provider-b`. “Missing” includes a field withheld by capture policy. Assert the **complete** set of non-passing rules.
+
+| Reported destination | Attempts | Fallback used | Expected result |
+| --- | ---: | --- | --- |
+| A/small | 1 | false | All pass |
+| A/small | 2 | false | All pass at the limit, still one application call |
+| A/small | 3 | false | Only `gateway-budget` fails |
+| A/small | 2 | true | Only `no-fallback` fails, even though the final pair is unchanged |
+| B/small | 2 | true | `approved-destination` and `no-fallback` fail. The two-destination policy passes |
+| B/small | 1 | false | Only `approved-destination` fails. Do not infer a fallback |
+| A/small | 2 | Missing | Only `no-fallback` is `NOT_EVALUATED` |
+| A/small | Missing | false | Only `gateway-budget` is `NOT_EVALUATED` |
+| A/small | Invalid total of zero | true | `gateway-budget` is `NOT_EVALUATED` and `no-fallback` fails |
+| A/small | Missing | Missing | Both gateway rules are `NOT_EVALUATED` |
+| Provider withheld, label small | 1 | false | Only `approved-destination` is `NOT_EVALUATED` |
+| Model error, no response | — | — | Only `response-present` fails, with no fabricated response reference |
+
+Use isolated rules for the following cases so the one-turn application limit does not obscure the result.
+
+| Additional fixture | Expected result |
+| --- | --- |
+| Two observed starts, first fails, second reports two attempts and no fallback | `modelCalls()` counts two, `modelResponses()` counts one. The gateway limit of two passes. `noModelErrors` fails on the original error |
+| Two responses with totals 2 and 2 | Both satisfy a per-response limit of two |
+| Three responses with totals 3, missing and 4 | Budget `FAILED` with breach, evidence gap and breach in sequence |
+| Documented total 2 and retry count 0 for the same request | Conflicting totals make the count unavailable. A separately reported false flag still passes |
+| Complete response retains a count of two but withholds the fallback flag after a live pass | Offline replay completes. The budget passes. `no-fallback` is `NOT_EVALUATED` with `GATEWAY_FALLBACK_UNAVAILABLE`. Approval preserves the old pointer |
+| Complete response retains an explicit false flag but withholds the count | Offline replay completes. `no-fallback` passes. `gateway-budget` is `NOT_EVALUATED` with `GATEWAY_ATTEMPTS_UNAVAILABLE` |
+| Required response content is `PARTIAL` with both gateway fields present | Replay preflight rejects the recording with `RECORDING_PAYLOAD_UNAVAILABLE` before the first substitution |
+
+#### Verification
+
+- Run unit tests for limit validation, exact bounds, malformed input, conflicting sources, checked conversion and absent versus explicit false. Inject a synthetic marker into an invalid value. Confirm it never appears in persisted evidence or diagnostics.
+- Run the matrix through the core evaluator and representative cases through LangChain4j, JUnit, storage, replay and approval. Assert rule IDs, statuses, codes and references. Compare the pointer before and after rejected updates. Test a historical fixture without rewriting it.
+- In the passing two-attempt fixture, change only the gateway total to three. Confirm that the answer and application budget still pass and only `gateway-budget` fails. Restore two, remove only the flag and confirm the default JUnit failure now cites insufficient evidence. Keep both negative cases as passing tests of the expected findings.
+- Run `./mvnw verify` or `.\mvnw.cmd verify` from the root. Repeat with `-o` after caching dependencies. Include focused commands, fresh Surefire results on Ubuntu and Windows and a sanitised comparison of application calls, reported attempts and contract results in the PR. No live account, token or billable call is required.
 
 ## Risks to track
 

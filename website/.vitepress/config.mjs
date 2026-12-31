@@ -1,23 +1,33 @@
 import { defineConfig } from 'vitepress'
-
-const base = process.env.DOCS_BASE ?? '/spancase/'
-if (!['/spancase/', '/'].includes(base)) {
-  throw new Error('DOCS_BASE must be /spancase/ or /')
-}
+import { release, repo, sidebar, tag } from './catalog.mjs'
+import { discovery } from './discovery.mjs'
+import { configureMarkdown } from '../scripts/markdown.mjs'
+import { watchSources } from '../scripts/stage.mjs'
+import { searchAccessibility } from './search-accessibility.mjs'
 
 export default defineConfig({
+  ...discovery,
   title: 'SpanCase',
   description: 'Test Java agents with LangChain4j and JUnit 5.',
-  base,
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}mark.svg` }]],
-  srcDir: 'src',
+  srcDir: '.staging',
+  vite: { plugins: [searchAccessibility, { name: 'spancase-sources', configureServer: watchSources }] },
   ignoreDeadLinks: false,
+  markdown: {
+    theme: { light: 'github-light-high-contrast', dark: 'github-dark' },
+    config: configureMarkdown
+  },
   themeConfig: {
+    search: {
+      provider: 'local',
+      options: { disableDetailedView: true, disableQueryPersistence: true }
+    },
     logo: '/mark.svg',
+    sidebar,
     nav: [
-      { text: 'Get started', link: '/guide/getting-started' },
-      { text: 'v0.1.0', link: 'https://github.com/NjabuloM/spancase/releases/tag/v0.1.0' },
-      { text: 'GitHub', link: 'https://github.com/NjabuloM/spancase' }
+      { text: 'Guide', link: '/guide/getting-started' },
+      { text: 'Examples', link: '/examples/customer-lookup' },
+      { text: tag, link: release },
+      { text: 'GitHub', link: repo }
     ]
   }
 })

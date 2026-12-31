@@ -46,6 +46,8 @@
         <module>spancase-junit-jupiter</module>
         <module>examples/customer-lookup</module>
         <module>examples/refund-processing</module>
+        <module>examples/read-only-assistant</module>
+        <module>examples/order-fulfilment</module>
     </modules>
 
     <properties>

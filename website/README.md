@@ -6,6 +6,11 @@ recordings, provider account or API key.
 
 ## Install and edit
 
+Use a Git checkout with the stable release tag available locally. The build
+reads the tag's file list with `git ls-tree`. If a shallow clone lacks the tag,
+run `git fetch origin tag v0.1.0` for the current release. The build itself
+does not fetch tags or contact GitHub.
+
 Use Node.js 24 LTS and its bundled npm 11. CI reads the exact Node version
 from [`.nvmrc`](.nvmrc). With nvm on Linux or macOS, run `nvm install` here.
 On Windows, install the version in that file and use `npm.cmd` if PowerShell
@@ -23,9 +28,59 @@ npm run docs:dev
 ```
 
 Open [the development server](http://127.0.0.1:5173/spancase/) or use the URL
-printed in the terminal if the port is busy. Edit [the homepage](src/index.md)
-or [the guide](src/guide/getting-started.md) and check the live update.
-Stop the server with Ctrl+C.
+printed in the terminal if the port is busy. Edit [the homepage](src/index.md),
+[getting started](src/guide/getting-started.md) or an included guide such as
+[offline replay](../docs/deterministic-replay.md). Check the live update.
+Stop the server with Ctrl+C before building a production preview.
+
+## Publish a guide
+
+The [catalogue](.vitepress/catalog.mjs) is the allowlist and sidebar. Each
+entry gives a label, a route without a leading slash or extension, and the
+Markdown path from the repository root. Edit the original file in `docs/`
+or the [customer example](../examples/customer-lookup/README.md). Keep
+site-specific introductions in `website/src/`.
+
+Both development and build commands recreate the ignored `.staging/` directory
+from the listed files and the logo. Never edit that directory. Restart the dev
+server after changing the catalogue. To add a page, review it against the
+stable tag first, then add its row under the appropriate reader task. Keep
+secrets, recordings, build outputs and local configuration out of the site.
+
+- Write relative Markdown links for the original GitHub file. The renderer
+  maps included destinations to site routes, retaining heading fragments.
+  Other files and directories must exist at the stable tag. The build uses
+  that Git tree to choose GitHub file and directory links. The preview checks
+  those paths again, including links written as absolute URLs. **Page source**
+  and the [maintainer checklist](../docs/releasing.md) follow `main` so readers
+  can inspect the current documentation.
+- Keep development instructions out of the stable build. A short, clearly
+  labelled GitHub-only note can sit between `<!-- development-only -->`
+  and `<!-- end-development-only -->` on separate lines outside code fences.
+- The [architecture diagram](../docs/architecture.md) has one Mermaid source.
+  GitHub renders it directly. The site converts its labelled nodes and arrows
+  to a static diagram with a text description. If changing its flowchart
+  syntax, update [the renderer](scripts/markdown.mjs) and inspect both views.
+
+## Change the stable release
+
+1. After publication, confirm the release tag, notes and supported versions.
+   Set `stable` in [the catalogue](.vitepress/catalog.mjs) to the version without
+   the leading `v`. This selects the release notes, badges and tagged source
+   links. Update the tag in the setup instructions above and the literal
+   versions in [getting started](src/guide/getting-started.md), including both
+   clone commands, the installation link and both Maven dependencies. Readers
+   can copy these directly from GitHub. Staging fails if they disagree with
+   the catalogue.
+2. Compare the mapped sources with the new tag. Confirm the root README,
+   customer example, POM snippets and current notes describe the same release.
+   Review commands, workflow paths, Java line links and fixture links against
+   that tag. Recheck the [lookup demo](.vitepress/theme/LookupDemo.vue)
+   against `CustomerScenario.java` and `CustomerWorkflowTest.java`, including
+   the four source ranges. Preserve historical producer metadata and prior tags.
+3. Run the walkthrough and the build checks below. Verify the homepage,
+   release, source links and diagram. Check that development-only capabilities
+   are omitted or clearly linked to separate development documentation.
 
 ## Build and preview
 
@@ -66,20 +121,114 @@ Remove-Item Env:DOCS_BASE
 Open the guide directly and refresh it. Check the logo and the link back home.
 Stop the preview and run `npm run docs:check` to repeat the automated CI checks
 on port 4173. Set `DOCS_BASE=/` for that command if you built the root version.
-The check follows internal links on the rendered homepage and guide. Each
-destination must stay under the configured base and return HTTP 200. The hero
-and navigation must each link to the guide. External URLs and page fragments
-are outside this check.
+The check verifies that the answer passes, the `one-lookup` contract fails
+and the explanation includes `TOO_MANY_CALLS`. It swaps the two badges in
+an in-memory copy of the rendered homepage and checks that verification fails.
+The generated files stay unchanged.
+
+Run `npm run docs:demo` against the same build with Google Chrome installed.
+The pinned Playwright driver uses the local browser, including on the Ubuntu
+CI runner. The [browser check](scripts/demo.mjs) goes offline after loading
+the homepage. It cycles through the four scenarios with the arrow keys,
+checks focus, verdicts, announcements and source links, and rejects any
+requests or navigation. It also opens the static example with scripting
+disabled and follows **Run this example** to the guide.
+
+The demo uses synthetic data. Its Java links point to the stable tag.
+The correct lookup shows the replay of `v1` in `reviewPromptChange()`.
+The revised prompt and incorrect ID show the comparison and subsequent
+candidate rejection in that method. For the duplicate, the walkthrough's
+one-line change demonstrates the answer assertion. The linked
+`repeatedLookupFailsTheCountContract()` test checks the violation and its
+zero-based sequence. That test passes when it finds the duplicate.
+
+The check tests stale versions in the original guide and a file that exists
+only in the local install. It then visits every mapped page and verifies its
+release and source links.
+It checks local destinations and heading fragments across the site. Each internal
+destination must stay under the configured base and return HTTP 200.
+Navigation and **Get started** must reach the local guide. The homepage
+resources link directly to its adoption section. The check reads each step's
+commands, Java edits and expected output from
+its rendered code blocks. It also repeats the duplicate lookup in an in-memory
+copy of the restore step and confirms that verification fails. It runs without
+Maven or external services.
+
+With JavaScript disabled, open the preview at 375 px and 1440 px. Confirm
+both calls, the returned name, the two check results and the count rule are
+readable. Follow **Get started** to the run commands and **View on GitHub**
+to the repository. Confirm both shells' commands are visible in the guide.
+Follow **Use SpanCase in your project** from the homepage resources without
+using the navigation menu. Check the release, licence, Hashnode
+article and supported scope links, including their destination headings.
 
 To exercise dead-link detection, temporarily add `[Missing](./missing-guide.md)`
 on its own line in `src/index.md`. The build must fail and identify the missing
-page. Remove the line before the next check.
+page. Also try changing a linked heading in an included guide. The preview
+check must reject the stale anchor. Restore the link and heading, then rebuild.
 
 To test frontmatter links, change only the homepage hero's `Get started`
 destination to `/guide/missing-hero`. Leave the navigation intact. Run
 `npm run docs:build` and then `npm run docs:check`. The preview check should
-report a 404 for the missing guide. Restore the action and repeat both
+report the unexpected destination. Restore the action and repeat both
 commands before committing.
+
+When changing the walkthrough, run the tagged example in a disposable clone.
+Check that both tests pass, the one-line edit fails only `reviewPromptChange()`
+and restoring the original line brings both back to green offline. Keep the
+test summaries in the PR and leave the repository example unchanged.
+
+## Search and sharing
+
+Open search with the button, Ctrl+K, Command+K or `/`. Use the arrow keys to
+choose a heading, Enter to follow it and Escape to dismiss the dialog.
+VitePress loads a local index on first use. Queries stay in the browser.
+Detailed previews are disabled to avoid fetching pages while typing.
+Keep diagnostic codes in descriptive headings with a useful explanation
+immediately below. The index reads the staged Markdown, including guides
+maintained in the repository.
+
+Run `npm run docs:search` with Chrome installed against the last build.
+The [browser test](scripts/search.mjs) checks the empty state, switches
+offline, checks the first three results for `replay`, `TOO_MANY_CALLS`,
+`REPLAY_TOOL_MISMATCH` and `NOT_EVALUATED`, then reconnects to follow a
+result. At 375 px it checks that Enter on **Close search** dismisses the dialog
+and restores focus without navigating. Enter in the search field opens the selected result.
+
+When upgrading VitePress, review the [search template adjustments](.vitepress/search-accessibility.mjs)
+for the dialog, labels and keyboard selection. The build reports the component,
+pattern and match count if the upstream markup changes. Inspect that component
+and remove any fixes VitePress now provides. Update the remaining patterns
+and [template checks](scripts/search-accessibility.test.mjs), then repeat
+the keyboard checks and inspect the accessibility tree with the dialog open.
+
+The [publication settings](.vitepress/discovery.mjs) default to
+`https://njabulom.github.io/spancase/` as the planned production address.
+To change hosts, set `DOCS_URL` to the complete approved HTTPS site URL
+including the trailing slash. Leave `DOCS_BASE` unset unless testing a path
+override. Routing, canonical links, social previews and the sitemap share
+the same prefix. Use the same settings for the build, preview and checks.
+
+Preview builds include `noindex` and omit the sitemap. To rehearse the
+production build locally, set the flag for the following commands in a
+fresh shell. On PowerShell use `$env:DOCS_PRODUCTION = 'true'` and `npm.cmd`.
+
+```sh
+export DOCS_PRODUCTION=true
+npm run docs:build
+npm run docs:check
+npm run docs:demo
+npm run docs:search
+```
+
+Close that shell before building another preview. Only production builds
+generate `sitemap.xml` from the public catalogue. The error page always
+has `noindex`. The checks parse the static HTML, compare every canonical
+URL with the sitemap and load the [1200 × 630 social image](src/public/social.png)
+from the local preview. They require no live domain or external service.
+For site-owned Markdown, set `title` and `description` in front matter as
+needed. Repository guides use their first heading and the description for
+their route in the publication settings. Keep each description distinct.
 
 ## Use the theme
 
@@ -90,7 +239,8 @@ so the built-in copy button produces runnable text.
 
 Use the exact [contract status](../spancase-core/src/main/java/dev/spancase/core/contract/ContractResult.java)
 in Markdown. `ContractResult` supplies the icon and label for `PASSED`,
-`FAILED`, `SKIPPED` and `NOT_EVALUATED`. Use a separate `DiffLabel` for a
+`FAILED`, `SKIPPED` and `NOT_EVALUATED`. An unsupported value stops the build
+and lists the permitted statuses. Use a separate `DiffLabel` for a
 change relative to a baseline. A passing result can still have a change.
 
 ```md
@@ -105,10 +255,12 @@ examples into a plain-text editor and check the results in greyscale.
 ## Continuous integration
 
 The [documentation workflow](../.github/workflows/docs.yml) runs on every pull
-request and push to `main`. It installs from `package-lock.json`, checks the
-root build first and builds the project path last. Only a successful push build
+request and push to `main`. It installs from `package-lock.json`, checks an
+unindexed preview, tests the root path and builds the configured production
+site last. Only a successful push build
 on `main` uploads `.vitepress/dist/` for Pages. Pull requests have read-only
-repository access and skip the upload and deployment.
+repository access and skip the upload and deployment. CI checks out the
+full history so the stable tag is available even on pull requests.
 
 The deployment job is disabled until DOC-08. Only that job requests Pages and
 identity token write permissions. No Pages configuration is needed for preview.
