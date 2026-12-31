@@ -12,7 +12,8 @@
     "docs:build": "node scripts/stage.mjs && vitepress build",
     "docs:preview": "node scripts/preview.mjs",
     "docs:check": "node --test scripts/release.test.mjs && node scripts/preview.mjs --check",
-    "docs:demo": "node scripts/preview.mjs --demo"
+    "docs:demo": "node scripts/preview.mjs --demo",
+    "docs:search": "node scripts/preview.mjs --search"
   },
   "devDependencies": {
     "parse5": "8.1.1",

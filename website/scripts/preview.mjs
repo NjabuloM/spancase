@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { parse } from 'parse5'
 import { preview } from 'vite'
 import config from '../.vitepress/config.mjs'
+import { production, site as publicSite } from '../.vitepress/discovery.mjs'
 import { pages, release, repo, sourceUrl, stable, tag } from '../.vitepress/catalog.mjs'
 import { releaseKind } from './release.mjs'
 
@@ -191,10 +192,66 @@ async function checkPages(home) {
   return site
 }
 
+function headTags(document) {
+  const html = document.childNodes.find(node => node.tagName === 'html')
+  return html.childNodes.find(node => node.tagName === 'head').childNodes
+}
+
+async function checkDiscovery(home, site) {
+  const titles = new Set()
+  const descriptions = new Set()
+  const canonical = []
+  const image = new URL('social.png', publicSite)
+  for (const [url, { document }] of site) {
+    const tags = headTags(document)
+    const expected = new URL(new URL(url).pathname, publicSite).href
+    const meta = key => tags.filter(node => node.tagName === 'meta' &&
+      (attr(node, 'name') ?? attr(node, 'property')) === key).map(node => attr(node, 'content'))
+    const links = tags.filter(node => attr(node, 'rel') === 'canonical')
+    assert.deepEqual(links.map(node => attr(node, 'href')), [expected], url)
+    canonical.push(expected)
+    const title = tags.filter(node => node.tagName === 'title').map(pageText)
+    const description = meta('description')
+    assert.ok(title.length === 1 && title[0].trim() && !titles.has(title[0]), `Missing or repeated title: ${url}`)
+    assert.ok(description.length === 1 && description[0].trim() && !descriptions.has(description[0]),
+      `Missing or repeated description: ${url}`)
+    titles.add(title[0])
+    descriptions.add(description[0])
+    assert.deepEqual(meta('robots'), production ? [] : ['noindex'], url)
+    assert.deepEqual(meta('og:title'), title, url)
+    assert.deepEqual(meta('og:description'), description, url)
+    assert.deepEqual(meta('og:url'), [expected], url)
+    assert.deepEqual(meta('og:image'), [image.href], url)
+    const alt = meta('og:image:alt')
+    assert.ok(alt.length === 1 && alt[0]?.trim(), `Missing or repeated image description: ${url}`)
+    assert.deepEqual(meta('twitter:card'), ['summary_large_image'], url)
+  }
+
+  const card = await fetch(new URL(image.pathname, home))
+  assert.equal(card.status, 200)
+  assert.equal(card.headers.get('content-type'), 'image/png')
+  const png = Buffer.from(await card.arrayBuffer())
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630])
+  const error = headTags(parse(await read(new URL('404.html', home))))
+  assert.ok(error.some(node => attr(node, 'name') === 'robots' && attr(node, 'content') === 'noindex'))
+  assert.ok(!error.some(node => attr(node, 'rel') === 'canonical'))
+  const sitemap = await fetch(new URL('sitemap.xml', home))
+  assert.equal(sitemap.status, production ? 200 : 404)
+  if (production) {
+    const locations = Array.from((await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1])
+    assert.deepEqual(locations.sort(), canonical.sort(), 'Sitemap must contain every public URL exactly once')
+  }
+  console.log(`Verified ${production ? 'production sitemap' : 'noindex preview'}, metadata and image for ${publicSite.href}`)
+}
+
 async function checkSite(home) {
   const site = await checkPages(home)
+  await checkDiscovery(home, site)
   const guide = new URL('guide/getting-started.html', home)
   const { html: homeHtml, document: homepage, links: homeLinks } = site.get(home.href)
+  assert.ok(homeLinks.some(link => link.href ===
+    'https://njabulo.hashnode.dev/your-ai-agent-got-the-right-answer-would-your-test-catch-a-duplicate-tool-call'))
   const { html: guideHtml, document: guidePage } = site.get(guide.href)
   for (const menu of ['VPSidebar', 'sc-browse']) {
     const navigation = findClass(guidePage, menu)
@@ -252,13 +309,17 @@ const server = await preview({
   preview: { host: '127.0.0.1', port: 4173, strictPort: true }
 })
 
-if (process.argv.includes('--check') || process.argv.includes('--demo')) {
+if (process.argv.some(arg => ['--check', '--demo', '--search'].includes(arg))) {
   try {
     const home = new URL(server.resolvedUrls.local[0])
     if (process.argv.includes('--check')) await checkSite(home)
     if (process.argv.includes('--demo')) {
       const { checkDemo } = await import('./demo.mjs')
       await checkDemo(home)
+    }
+    if (process.argv.includes('--search')) {
+      const { checkSearch } = await import('./search.mjs')
+      await checkSearch(home)
     }
   } finally {
     await server.close()
