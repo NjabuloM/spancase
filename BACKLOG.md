@@ -481,6 +481,8 @@ As a developer evaluating SpanCase, I want to switch between runs and see which 
 
 ### DOC-07 — Add local search, discoverability and social previews
 
+**Status: Complete.** See [search and sharing](website/README.md#search-and-sharing), the [browser search checks](website/scripts/search.mjs) and the [publication settings](website/.vitepress/discovery.mjs).
+
 As a developer arriving from a search engine, social post or test failure, I want to land on a useful explanation and share a stable link to it.
 
 **Depends on:** DOC-05, DOC-06
@@ -489,10 +491,10 @@ As a developer arriving from a search engine, social post or test failure, I wan
 
 **Acceptance criteria**
 
-- [ ] Search runs locally after the index loads. Queries for `replay`, `TOO_MANY_CALLS`, `REPLAY_TOOL_MISMATCH` and `NOT_EVALUATED` each return a relevant explanation among the first three results. The search dialog supports keyboard navigation, dismissal and a clear empty state.
-- [ ] Each public guide has a distinctive title, description and absolute canonical URL. Social metadata includes a title, description, URL, image and image description. Links and preview assets work at both supported base paths.
-- [ ] The production sitemap contains the intended public pages once each. Exclude previews, generated duplicates and the error page. Keep preview builds out of search indexes.
-- [ ] The homepage links to the original Hashnode article without republishing its text. Neither a hosted search service nor analytics credentials are needed.
+- [x] Search runs locally after the index loads. Queries for `replay`, `TOO_MANY_CALLS`, `REPLAY_TOOL_MISMATCH` and `NOT_EVALUATED` each return a relevant explanation among the first three results. The search dialog supports keyboard navigation, dismissal and a clear empty state.
+- [x] Each public guide has a distinctive title, description and absolute canonical URL. Social metadata includes a title, description, URL, image and image description. Links and preview assets work at both supported base paths.
+- [x] The production sitemap contains the intended public pages once each. Exclude previews, generated duplicates and the error page. Keep preview builds out of search indexes.
+- [x] The homepage links to the original Hashnode article without republishing its text. Neither a hosted search service nor analytics credentials are needed.
 
 **Implementation guidance**
 

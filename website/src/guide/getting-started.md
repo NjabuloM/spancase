@@ -1,3 +1,7 @@
+---
+description: Run a Java agent test locally, make a duplicate customer lookup fail a contract and restore the passing test.
+---
+
 # Test a customer lookup
 
 A Java agent returns `Example Customer`. Did it look up customer 42 once or
@@ -79,6 +83,8 @@ Expect **one failure** in `reviewPromptChange()`.
 one-lookup ==> expected: <PASSED> but was: <FAILED>
 [ERROR] Tests run: 2, Failures: 1, Errors: 0, Skipped: 0
 ```
+
+### Why the second lookup triggers TOO_MANY_CALLS
 
 <ContractResult status="PASSED" /> **Answer.** The model requests two
 lookups in one turn. Both return `Example Customer`, so

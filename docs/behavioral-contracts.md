@@ -74,3 +74,7 @@ By default the rule needs the complete payload. Pass a JSON Pointer before the s
 | `SKIPPED` | The caller explicitly used `rule.skipped()`. |
 
 Core returns results to the caller. The [JUnit extension](junit-scenarios.md) fails tests on violations and missing evidence. Set `onSkip(SpanCaseExtension.SkipPolicy.FAIL)` to require every rule to pass. See [ADR-007](ADR/ADR-007-privacy-and-redaction.md#junit-and-promotion-outcomes) for the JUnit and promotion policies.
+
+### Why a rule returns NOT_EVALUATED
+
+A recording can show how often a tool ran even when the capture policy withheld its arguments. A call-count rule can pass while a rule that needs the customer ID returns `NOT_EVALUATED`. Check the gap reason in `CONTRACT_EVIDENCE_UNAVAILABLE` and reproduce the scenario with synthetic data that the policy permits you to capture. JUnit fails the test by default when required evidence is missing.

@@ -70,3 +70,7 @@ var strict = store.matcher("example", RequestMatcher.DriftPolicy.FAIL, rules);
 Use `java.util.Set` and `java.util.Map`. Paths start at the payload root and use exact, case-sensitive field names and zero-based array indices. Wildcards are unsupported. A matching scalar becomes a captured null for comparison only. Missing fields stay missing and containers remain intact. Tool rules apply only to the named tool. Model rules force recomputation on both sides. Rules and transformed values are never written to the recording.
 
 See [RequestMatcherTest](../spancase-core/src/test/java/dev/spancase/core/recording/RequestMatcherTest.java) for divergence cases and [ReferenceAgentTest](../spancase-langchain4j/src/test/java/dev/spancase/langchain4j/ReferenceAgentTest.java) for a complete fixture comparison.
+
+### Investigate REPLAY_TOOL_MISMATCH
+
+At the reported operation, compare the requested tool name and arguments with the recording. If the recording looked up customer 42 and the current call asks for 43, replay stops with `REPLAY_TOOL_MISMATCH`. Returning the recorded name would answer a different question. Check the ID your application supplied before changing the baseline. Keep customer IDs in the comparison even when you ignore volatile fields such as timestamps.

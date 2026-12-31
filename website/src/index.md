@@ -1,5 +1,7 @@
 ---
 layout: home
+title: Agent testing for Java
+description: Test LangChain4j agents with JUnit 5. Replay model decisions, catch duplicate tool calls and compare behaviour with an approved baseline.
 hero:
   text: 'Agent testing<br>for <span>Java.</span>'
   tagline: SpanCase is a Java testing framework for LangChain4j agents. Use JUnit 5 to check the answer and the tool calls behind it.

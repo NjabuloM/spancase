@@ -78,7 +78,7 @@ secrets, recordings, build outputs and local configuration out of the site.
    that tag. Recheck the [lookup demo](.vitepress/theme/LookupDemo.vue)
    against `CustomerScenario.java` and `CustomerWorkflowTest.java`, including
    the four source ranges. Preserve historical producer metadata and prior tags.
-3. Run the walkthrough and both preview checks below. Verify the homepage,
+3. Run the walkthrough and the build checks below. Verify the homepage,
    release, source links and diagram. Check that development-only capabilities
    are omitted or clearly linked to separate development documentation.
 
@@ -178,6 +178,58 @@ Check that both tests pass, the one-line edit fails only `reviewPromptChange()`
 and restoring the original line brings both back to green offline. Keep the
 test summaries in the PR and leave the repository example unchanged.
 
+## Search and sharing
+
+Open search with the button, Ctrl+K, Command+K or `/`. Use the arrow keys to
+choose a heading, Enter to follow it and Escape to dismiss the dialog.
+VitePress loads a local index on first use. Queries stay in the browser.
+Detailed previews are disabled to avoid fetching pages while typing.
+Keep diagnostic codes in descriptive headings with a useful explanation
+immediately below. The index reads the staged Markdown, including guides
+maintained in the repository.
+
+Run `npm run docs:search` with Chrome installed against the last build.
+The [browser test](scripts/search.mjs) checks the empty state, switches
+offline, checks the first three results for `replay`, `TOO_MANY_CALLS`,
+`REPLAY_TOOL_MISMATCH` and `NOT_EVALUATED`, then reconnects to follow a
+result. At 375 px it checks that Enter on **Close search** dismisses the dialog
+and restores focus without navigating. Enter in the search field opens the selected result.
+
+When upgrading VitePress, review the [search template adjustments](.vitepress/search-accessibility.mjs)
+for the dialog, labels and keyboard selection. The build reports the component,
+pattern and match count if the upstream markup changes. Inspect that component
+and remove any fixes VitePress now provides. Update the remaining patterns
+and [template checks](scripts/search-accessibility.test.mjs), then repeat
+the keyboard checks and inspect the accessibility tree with the dialog open.
+
+The [publication settings](.vitepress/discovery.mjs) default to
+`https://njabulom.github.io/spancase/` as the planned production address.
+To change hosts, set `DOCS_URL` to the complete approved HTTPS site URL
+including the trailing slash. Leave `DOCS_BASE` unset unless testing a path
+override. Routing, canonical links, social previews and the sitemap share
+the same prefix. Use the same settings for the build, preview and checks.
+
+Preview builds include `noindex` and omit the sitemap. To rehearse the
+production build locally, set the flag for the following commands in a
+fresh shell. On PowerShell use `$env:DOCS_PRODUCTION = 'true'` and `npm.cmd`.
+
+```sh
+export DOCS_PRODUCTION=true
+npm run docs:build
+npm run docs:check
+npm run docs:demo
+npm run docs:search
+```
+
+Close that shell before building another preview. Only production builds
+generate `sitemap.xml` from the public catalogue. The error page always
+has `noindex`. The checks parse the static HTML, compare every canonical
+URL with the sitemap and load the [1200 × 630 social image](src/public/social.png)
+from the local preview. They require no live domain or external service.
+For site-owned Markdown, set `title` and `description` in front matter as
+needed. Repository guides use their first heading and the description for
+their route in the publication settings. Keep each description distinct.
+
 ## Use the theme
 
 The [theme](.vitepress/theme/) extends VitePress. Use its navigation, fenced
@@ -203,8 +255,9 @@ examples into a plain-text editor and check the results in greyscale.
 ## Continuous integration
 
 The [documentation workflow](../.github/workflows/docs.yml) runs on every pull
-request and push to `main`. It installs from `package-lock.json`, checks the
-root build first and builds the project path last. Only a successful push build
+request and push to `main`. It installs from `package-lock.json`, checks an
+unindexed preview, tests the root path and builds the configured production
+site last. Only a successful push build
 on `main` uploads `.vitepress/dist/` for Pages. Pull requests have read-only
 repository access and skip the upload and deployment. CI checks out the
 full history so the stable tag is available even on pull requests.

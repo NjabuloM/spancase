@@ -26,12 +26,17 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
       - run: npm ci
+      - name: Check that previews stay out of search indexes
+        run: npm run docs:build && npm run docs:check
       - name: Check a root deployment
         env:
           DOCS_BASE: /
-        run: npm run docs:build && npm run docs:check && npm run docs:demo
-      - name: Build and check the GitHub Pages site
-        run: npm run docs:build && npm run docs:check && npm run docs:demo
+          DOCS_PRODUCTION: 'true'
+        run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search
+      - name: Build and check the configured production site
+        env:
+          DOCS_PRODUCTION: 'true'
+        run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search
       - name: Upload the checked site from main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5
