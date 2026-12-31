@@ -683,6 +683,8 @@ As a support engineer, I want to detect an assistant that tries to modify custom
 
 ### EX-04 — Validate structured invoice output
 
+**Status: Complete.** See the [invoice walkthrough](examples/invoice-extraction/README.md), [schema](examples/invoice-extraction/src/test/resources/invoice.schema.json), [scenario and rules](examples/invoice-extraction/src/test/java/example/invoice/InvoiceScenario.java) and [workflow tests](examples/invoice-extraction/src/test/java/example/invoice/InvoiceWorkflowTest.java).
+
 As a developer integrating an extraction agent with an accounting service, I want to catch valid JSON that violates the receiving service's schema, including defects introduced after the model responds.
 
 **Depends on:** EX-01, SPAN-12, SPAN-13
@@ -691,11 +693,11 @@ As a developer integrating an extraction agent with an accounting service, I wan
 
 **Acceptance criteria**
 
-- [ ] `examples/invoice-extraction` follows EX-01. A synthetic invoice produces a structured application result with a non-empty `invoiceNumber`, non-empty `supplier`, `currency` equal to `ZAR` and a numeric `total` of `1499.99`. The schema and a separate assertion for the expected invoice value both pass.
-- [ ] Keeping the raw model response unchanged, the application mapper independently drops `invoiceNumber`, formats the total as `"R1,499.99"`, sets an unsupported currency or supplies a negative total. Each result still parses as JSON and fails `invoice-schema` with `OUTPUT_SCHEMA_VIOLATION` at `FINAL_OUTPUT`.
-- [ ] A second rule selects `/total`. It passes when only the currency is wrong and fails when the total is a string or negative. The tests assert both rules independently.
-- [ ] With no submitted output, both rules return `NOT_EVALUATED` with `CONTRACT_EVIDENCE_UNAVAILABLE` and gap `MISSING_FINAL_OUTPUT` even though a model response exists. The test demonstrates that the JUnit extension treats this as a failing scenario.
-- [ ] A different, non-negative numeric total passes the shape and range rules but fails the application's exact-value assertion. The README explains what additional evidence would be needed to verify extraction accuracy.
+- [x] `examples/invoice-extraction` follows EX-01. A synthetic invoice produces a structured application result with a non-empty `invoiceNumber`, non-empty `supplier`, `currency` equal to `ZAR` and a numeric `total` of `1499.99`. The schema and a separate assertion for the expected invoice value both pass.
+- [x] Keeping the raw model response unchanged, the application mapper independently drops `invoiceNumber`, formats the total as `"R1,499.99"`, sets an unsupported currency or supplies a negative total. Each result still parses as JSON and fails `invoice-schema` with `OUTPUT_SCHEMA_VIOLATION` at `FINAL_OUTPUT`.
+- [x] A second rule selects `/total`. It passes when only the currency is wrong and fails when the total is a string or negative. The tests assert both rules independently.
+- [x] With no submitted output, both rules return `NOT_EVALUATED` with `CONTRACT_EVIDENCE_UNAVAILABLE` and gap `MISSING_FINAL_OUTPUT` even though a model response exists. The test demonstrates that the JUnit extension treats this as a failing scenario.
+- [x] A different, non-negative numeric total passes the shape and range rules but fails the application's exact-value assertion. The README explains what additional evidence would be needed to verify extraction accuracy.
 
 **Implementation guidance**
 
