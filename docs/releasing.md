@@ -7,7 +7,8 @@ For a release, replace `<version>` below with the intended version without the `
 ## 1. Review the candidate
 
 - [ ] Start with a clean checkout and record the full commit SHA. Check the remote for an existing tag using `git ls-remote --tags origin "refs/tags/v<version>"`. Never move an existing release tag.
-- [ ] Confirm the [parent](../pom.xml), three library POMs, example parent and [dependency snippets](../examples/customer-lookup/README.md#use-the-example-in-another-maven-project) agree on the release version. Set the parent SCM tag to `v<version>` and check contributor and Apache-2.0 metadata. Keep the development spike separate.
+- [ ] Confirm the [parent](../pom.xml), three library POMs, example parents and [dependency snippets](../examples/customer-lookup/README.md#use-the-example-in-another-maven-project) agree on the intended group and version. Keep versioned instructions for past releases intact. Set the parent SCM tag to `v<version>` and check contributor and Apache-2.0 metadata. Keep the development spike separate.
+- [ ] Before any Central staging, follow [ADR-008](ADR/ADR-008-maven-publishing-identity.md#before-staging). Confirm the release publisher can publish to `dev.spancase` under **Spancase** and repeat the four coordinate checks for the target version. Stop if ownership or availability remains uncertain.
 - [ ] Review [compatibility and migration](releases/0.1.0.md#recording-compatibility), known limitations and the [security guide](security.md). Check the commit history for API, adapter, schema, redaction and matching changes. Do not edit historical producer versions or regenerate fixtures to silence failures.
 - [ ] Review the files in the proposed source archive, including examples and stored recordings. Exclude private material, credentials, local settings, generated fixtures and build output. Check [LICENSE](../LICENSE), [NOTICE](../NOTICE) and any third-party material included in the distribution.
 
@@ -15,7 +16,22 @@ For a release, replace `<version>` below with the intended version without the `
 
 Use JDK 21 and the repository wrapper from the root. Start with a fresh Maven repository on a clean runner. The install phase writes to the runner's local repository. It can download build dependencies. The standalone example then runs offline.
 
-The checker defaults to `~/.m2/repository`. For a custom repository, including one configured in `settings.xml`, pass the same `"-Dmaven.repo.local=<absolute path>"` immediately after the wrapper or `java` in all three commands.
+The artifact checker defaults to `~/.m2/repository`. For a custom repository, including one configured in `settings.xml`, pass the same `"-Dmaven.repo.local=<absolute path>"` immediately after the wrapper in each Maven command and after `java` when checking the installed libraries.
+
+### Check Maven coordinates
+
+Run both commands from the repository root on the candidate SHA before building or staging. On Windows replace `./mvnw` with `.\mvnw.cmd`. Use the same Maven profiles and settings as the candidate build. Stop if either command fails. Always regenerate the file and keep it out of Git and release artifacts.
+
+```sh
+./mvnw -B -ntp org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom "-Doutput=target/effective-pom.xml"
+java scripts/CheckArtifacts.java --coordinates target/effective-pom.xml
+```
+
+The checker compares every reactor project's effective group, its parent reference and direct and managed SpanCase library dependencies with the group selected in ADR-008. It does not contact the Portal or authorise publication.
+
+To exercise the failure path in a disposable checkout, add `<groupId>invalid.example</groupId>` immediately above the module's own `<artifactId>spancase-core</artifactId>` in [its POM](../spancase-core/pom.xml). Repeat both commands. Expect a non-zero exit from the checker naming `spancase-core`, the expected group and the conflicting value. Restore the POM and repeat before proceeding.
+
+### Build and inspect the installed libraries
 
 **Linux or macOS**
 
@@ -34,7 +50,7 @@ java scripts/CheckArtifacts.java "<version>"
 ```
 
 - [ ] Check the [Linux and Windows jobs](../.github/workflows/build.yml) for the candidate SHA. Investigate skips and failures. Confirm the committed snapshot fixture still replays. The external provider tests are opt-in and can incur charges.
-- [ ] Check that Maven installed the parent POM and the three library JARs with their POMs. The customer example must be excluded from installation. The [artifact checker](../scripts/CheckArtifacts.java) compares each built JAR byte for byte with its installed copy. It also checks the embedded Maven coordinates, implementation version, license, notice and core recording producer version.
+- [ ] Check that Maven installed the parent POM and the three library JARs with their POMs. All examples must be excluded from installation. The [artifact checker](../scripts/CheckArtifacts.java) compares each built JAR byte for byte with its installed copy. It also checks the embedded Maven coordinates, implementation version, license, notice and core recording producer version.
 - [ ] Confirm the standalone run uses the installed libraries. Inspect the Surefire report for `CustomerWorkflowTest` and the generated `v2` manifest beneath the example's `target/workflows` directory. Expect `producerVersion` to match the build version, schema `1.1.0`, a rejected wrong-ID candidate and successful offline replay of the approved replacement.
 - [ ] Retain the commit, build URLs, OS, JDK and wrapper versions and any deviations with the release review. Review any performance claims using the method below.
 
