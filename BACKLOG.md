@@ -708,6 +708,8 @@ As a developer integrating an extraction agent with an accounting service, I wan
 
 ### EX-05 — Exercise order fulfilment retries and duplicate side effects
 
+**Status: Complete.** See the [order walkthrough](examples/order-fulfilment/README.md), [scenario and rules](examples/order-fulfilment/src/test/java/example/fulfilment/FulfilmentScenario.java) and [fulfilment tests](examples/order-fulfilment/src/test/java/example/fulfilment/FulfilmentWorkflowTest.java).
+
 As an engineer responsible for order fulfilment, I want to tell whether a retry after a timeout created a second reservation, even when the agent stayed within budget and returned the expected shipping message.
 
 **Depends on:** EX-01, SPAN-9, SPAN-12
@@ -716,15 +718,15 @@ As an engineer responsible for order fulfilment, I want to tell whether a retry 
 
 **Acceptance criteria**
 
-- [ ] `examples/order-fulfilment` follows EX-01. A scripted in-memory inventory service records reservation attempts, successful replies received by the caller, committed reservations and shipments separately. Use one synthetic order per workflow and fresh state per test.
-- [ ] Exercise every row below. Assert the application outcome, the four counts, the exact non-passing rule IDs and findings, and the independent business checks. Fulfilled paths return the same shipping message. Exhaustion returns a controlled failure without shipping.
-- [ ] Demonstrate both a failure before commit and a timeout after commit. At the first error the ledger contains zero and one reservations respectively. Both recover within two attempts using the original key. After the lost reply the retry returns the ID committed on the first attempt and the shipment references that ID.
-- [ ] Rerun the lost-reply case changing only the retry key. Both runs have two attempts, one received success and one shipment. Both pass the recovery contracts. Only the changed-key run commits twice and fails the application's stable-key and single-reservation checks.
-- [ ] Apply `noToolErrors` separately to the same observations for each recovered run. It reports `UNEXPECTED_TOOL_ERROR` at the first failure, including when the service committed before timing out. Retain that error in the capture.
-- [ ] A second successful submission with a fresh key breaches the single-reservation invariant within the attempt budget. A third attempt and a duplicate shipment breach their respective budgets at the offending calls.
-- [ ] Shipping before any reservation attempt produces `PREREQUISITE_MISSING`. Shipping after a pre-commit failure can satisfy `before`. Assert independently that a confirmed reservation for this order existed at the instant of shipment. A later success cannot repair an earlier invalid shipment.
-- [ ] Adding an unnecessary fourth model request to a successful three-turn run fails only `model-budget` with `TOO_MANY_CALLS` at the fourth request. The final answer and tool counts match the passing path.
-- [ ] The README contrasts the retry policy with EX-02's single submission limit. Explain why a timeout leaves the commit uncertain to the caller and why a passing budget cannot establish exactly-once processing. No test uses live services, sleeps, real backoff or unbounded loops.
+- [x] `examples/order-fulfilment` follows EX-01. A scripted in-memory inventory service records reservation attempts, successful replies received by the caller, committed reservations and shipments separately. Use one synthetic order per workflow and fresh state per test.
+- [x] Exercise every row below. Assert the application outcome, the four counts, the exact non-passing rule IDs and findings, and the independent business checks. Fulfilled paths return the same shipping message. Exhaustion returns a controlled failure without shipping.
+- [x] Demonstrate both a failure before commit and a timeout after commit. At the first error the ledger contains zero and one reservations respectively. Both recover within two attempts using the original key. After the lost reply the retry returns the ID committed on the first attempt and the shipment references that ID.
+- [x] Rerun the lost-reply case changing only the retry key. Both runs have two attempts, one received success and one shipment. Both pass the recovery contracts. Only the changed-key run commits twice and fails the application's stable-key and single-reservation checks.
+- [x] Apply `noToolErrors` separately to the same observations for each recovered run. It reports `UNEXPECTED_TOOL_ERROR` at the first failure, including when the service committed before timing out. Retain that error in the capture.
+- [x] A second successful submission with a fresh key breaches the single-reservation invariant within the attempt budget. A third attempt and a duplicate shipment breach their respective budgets at the offending calls.
+- [x] Shipping before any reservation attempt produces `PREREQUISITE_MISSING`. Shipping after a pre-commit failure can satisfy `before`. Assert independently that a confirmed reservation for this order existed at the instant of shipment. A later success cannot repair an earlier invalid shipment.
+- [x] Adding an unnecessary fourth model request to a successful three-turn run fails only `model-budget` with `TOO_MANY_CALLS` at the fourth request. The final answer and tool counts match the passing path.
+- [x] The README contrasts the retry policy with EX-02's single submission limit. Explain why a timeout leaves the commit uncertain to the caller and why a passing budget cannot establish exactly-once processing. No test uses live services, sleeps, real backoff or unbounded loops.
 
 **Implementation guidance**
 
