@@ -828,7 +828,7 @@ As a maintainer, I want CI to demonstrate that each advertised scenario runs aga
 
 **Goal** — A developer with JDK 21, Maven and JUnit Jupiter can add the two SpanCase integration dependencies to an independent project and run a meaningful agent test. They need no SpanCase checkout, local installation, custom repository, provider key or publisher credentials.
 
-**First release** — Target `0.2.0`, subject to qualification and explicit approval. Prefer `dev.spancase` if control of `spancase.dev` is verified. REL-01 settles the namespace. Keep [v0.1.0](https://github.com/NjabuloM/spancase/releases/tag/v0.1.0) available as the original source release. Preserve its tag, coordinates, fixtures and producer metadata. Keep `0.1.1` available for a corrective release.
+**First release** — Target `0.2.0`, subject to qualification and explicit approval. Use the verified `dev.spancase` namespace established in [ADR-008](docs/ADR/ADR-008-maven-publishing-identity.md). Keep [v0.1.0](https://github.com/NjabuloM/spancase/releases/tag/v0.1.0) available as the original source release. Preserve its tag, coordinates, fixtures and producer metadata. Keep `0.1.1` available for a corrective release.
 
 **Scope** — Publish the parent POM and three libraries together. Continue validating examples in CI. Exclude examples, spikes, the website, development snapshots, additional registries and automatic publication from this epic. Keep normal Maven builds independent of signing tools, release secrets and Node.js.
 
