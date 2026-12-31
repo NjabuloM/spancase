@@ -412,6 +412,8 @@ cd spancase
 
 ### DOC-05 — Publish the existing guides from a single source
 
+**Status: Complete.** See the [guide catalogue](website/.vitepress/catalog.mjs), [publishing instructions](website/README.md#publish-a-guide) and [stable release update steps](website/README.md#change-the-stable-release).
+
 As a developer adopting SpanCase, I want to find the relevant guide by task and trust that its instructions match the release I am using.
 
 **Depends on:** DOC-04, SPAN-18
@@ -420,11 +422,11 @@ As a developer adopting SpanCase, I want to find the relevant guide by task and 
 
 **Acceptance criteria**
 
-- [ ] Visitors can navigate from getting started to concepts, guides, integrations, examples, security, architecture and releases. Each section leads to useful content. Omit unfinished pages.
-- [ ] Existing guides remain readable on GitHub. Editing an included guide in a preview build updates the corresponding site page without a second manual edit. Generated copies are ignored by Git.
-- [ ] Every published page identifies its target release and links to its source. Stable API examples and fixture links resolve to the matching tag. Development-only behaviour is clearly separated from released capabilities.
-- [ ] Local guide links and heading anchors resolve on the built site. Java, POM, workflow, fixture and omitted-document links open the intended GitHub file. Code fences, tables and architecture diagrams remain readable.
-- [ ] The site and [README](README.md) identify 0.1.0 as released. Replace stale preparation wording in current documentation while preserving the tag and historical fixture metadata. Document how to update the stable version for the next release.
+- [x] Visitors can navigate from getting started to concepts, guides, integrations, examples, security, architecture and releases. Each section leads to useful content. Omit unfinished pages.
+- [x] Existing guides remain readable on GitHub. Editing an included guide in a preview build updates the corresponding site page without a second manual edit. Generated copies are ignored by Git.
+- [x] Every published page identifies its target release and links to its source. Stable API examples and fixture links resolve to the matching tag. Development-only behaviour is clearly separated from released capabilities.
+- [x] Local guide links and heading anchors resolve on the built site. Java, POM, workflow, fixture and omitted-document links open the intended GitHub file. Code fences, tables and architecture diagrams remain readable.
+- [x] The site and [README](README.md) identify 0.1.0 as released. Replace stale preparation wording in current documentation while preserving the tag and historical fixture metadata. Document how to update the stable version for the next release.
 
 **Implementation guidance**
 

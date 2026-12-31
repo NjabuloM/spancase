@@ -17,6 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The documentation build checks repository links against the stable tag.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:

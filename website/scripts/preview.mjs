@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { parse } from 'parse5'
 import { preview } from 'vite'
 import config from '../.vitepress/config.mjs'
+import { pages, release, repo, sourceUrl, stable, tag } from '../.vitepress/catalog.mjs'
+import { releaseKind } from './release.mjs'
 
 const { base } = config
 
@@ -100,7 +102,7 @@ const restore = '_3-restore-the-passing-run'
 
 function checkGuide(sections) {
   const code = (step, language) => pageText(snippet(sections, step, language)).trim()
-  const clone = 'git clone --branch v0.1.0 --depth 1 https://github.com/NjabuloM/spancase.git'
+  const clone = `git clone --branch ${tag} --depth 1 ${repo}.git`
   const test = '-pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test'
   for (const [shell, wrapper] of [['bash', './mvnw'], ['powershell', '.\\mvnw.cmd']]) {
     assert.equal(code(run, shell), `${clone}\ncd spancase\n${wrapper} ${test}`, `Incorrect initial run for ${shell}`)
@@ -139,61 +141,105 @@ function* anchors(node, section) {
   for (const child of node.childNodes ?? []) yield* anchors(child, section)
 }
 
-async function checkSite(home) {
-  const guide = new URL('guide/getting-started.html', home)
-  const read = async (url, source) => {
-    const response = await fetch(url, { redirect: 'manual' })
-    const from = source ? ` linked from ${source.pathname}` : ''
-    assert.equal(response.status, 200, `HTTP ${response.status} for ${url.href}${from}`)
-    return response.text()
+async function read(url) {
+  const response = await fetch(url, { redirect: 'manual' })
+  assert.equal(response.status, 200, `HTTP ${response.status} for ${url.href}`)
+  return response.text()
+}
+
+function* elementIds(node) {
+  const id = attr(node, 'id')
+  if (id) yield id
+  for (const child of node.childNodes ?? []) yield* elementIds(child)
+}
+
+async function checkPages(home) {
+  const site = new Map()
+  for (const [route, source] of pages) {
+    const url = new URL(route === 'index.md' ? '' : route.replace(/\.md$/, '.html'), home)
+    const html = await read(url)
+    const document = parse(html)
+    const links = [...anchors(document)]
+    site.set(url.href, { html, document, links, ids: new Set(elementIds(document)) })
+    assert.ok(html.includes(`href="${base}mark.svg"`), `Missing favicon on ${route}`)
+    assert.ok(links.some(link => link.href === sourceUrl(source)), `Missing source on ${route}`)
+    assert.ok(links.some(link => link.href === release && link.label === `Stable ${tag}`), `Missing release on ${route}`)
+    assert.doesNotMatch(pageText(document), /__STABLE__|Prepared for release|the intended tag is/i)
+    for (const { href } of links) {
+      if (href === sourceUrl(source) || href === sourceUrl('docs/releasing.md')) continue
+      if (href.startsWith(`${repo}/blob/`) || href.startsWith(`${repo}/tree/`)) {
+        const [kind, ref, ...path] = new URL(href).pathname.slice(new URL(repo).pathname.length + 1).split('/')
+        assert.equal(ref, tag, `Unpinned repository link on ${route}: ${href}`)
+        assert.equal(kind, releaseKind(decodeURIComponent(path.join('/'))), `Wrong repository link type on ${route}: ${href}`)
+      }
+    }
   }
 
-  const homeHtml = await read(home)
-  const guideHtml = await read(guide)
-  const homepage = parse(homeHtml)
-  const guidePage = parse(guideHtml)
+  for (const [url, { links }] of site) {
+    for (const { href } of links) {
+      const target = new URL(href, url)
+      if (target.origin !== home.origin) continue
+      const id = decodeURIComponent(target.hash.slice(1))
+      target.hash = ''
+      target.search = ''
+      const destination = site.get(target.href)
+      assert.ok(destination, `Unexpected site destination ${href} on ${url}`)
+      if (id) assert.ok(destination.ids.has(id), `Missing anchor ${href} on ${url}`)
+    }
+  }
+  return site
+}
+
+async function checkSite(home) {
+  const site = await checkPages(home)
+  const guide = new URL('guide/getting-started.html', home)
+  const { html: homeHtml, document: homepage, links: homeLinks } = site.get(home.href)
+  const { html: guideHtml, document: guidePage } = site.get(guide.href)
+  for (const menu of ['VPSidebar', 'sc-browse']) {
+    const navigation = findClass(guidePage, menu)
+    assert.ok(navigation, `Missing guide navigation: ${menu}`)
+    const destinations = new Set([...anchors(navigation)].map(link => new URL(link.href, guide).href))
+    for (const url of site.keys()) {
+      if (url !== home.href) assert.ok(destinations.has(url), `Missing ${url} in ${menu}`)
+    }
+  }
   checkExample(homepage)
   checkReversedResults(homeHtml)
   const sections = guideSections(guidePage)
   checkGuide(sections)
   checkBrokenRestoration(sections)
-  assert.ok(homeHtml.includes(`src="${base}mark.svg"`), 'Missing logo')
   for (const status of ['PASSED', 'FAILED', 'SKIPPED', 'NOT_EVALUATED']) {
     assert.ok(guideHtml.includes(`data-status="${status}"`), `Missing contract result: ${status}`)
   }
+  assert.ok(homeHtml.includes(`src="${base}mark.svg"`), 'Missing logo')
   assert.match(await read(new URL('mark.svg', home)), /<svg/)
 
-  const checked = new Set([home.href, guide.href])
-  const homeLinks = [...anchors(homepage)]
-  const pages = [
-    [home, homeHtml, homeLinks],
-    [guide, guideHtml, anchors(guidePage)]
-  ]
-  for (const [source, html, pageLinks] of pages) {
-    assert.ok(html.includes(`href="${base}mark.svg"`), `Missing favicon on ${source.pathname}`)
-    for (const { href } of pageLinks) {
-      const target = new URL(href, source)
-      if (target.origin !== home.origin || target.protocol !== home.protocol) continue
-      if (target.pathname === guide.pathname && target.hash) {
-        assert.ok(guideHtml.includes(`id="${target.hash.slice(1)}"`), `Missing guide anchor for ${href}`)
-      }
-      target.hash = ''
-      assert.ok(target.pathname.startsWith(base), `${href} on ${source.pathname} escapes ${base}`)
-      if (!checked.has(target.href)) {
-        await read(target, source)
-        checked.add(target.href)
-      }
-    }
+  const page = path => site.get(new URL(path + '.html', home).href)
+  const chart = findClass(page('architecture/overview').document, 'sc-flow')
+  assert.ok(chart && pageText(chart).includes('baseline.json'), 'Missing architecture diagram')
+  const example = page('examples/customer-lookup')
+  assert.doesNotMatch(pageText(example.document), /-SNAPSHOT/)
+  for (const entry of [example, site.get(guide.href)]) {
+    const xml = findClass(entry.document, 'language-xml')
+    assert.ok(xml && pageText(xml).split(`<version>${stable}</version>`).length === 3,
+      'Expected both integration dependencies at the stable version')
   }
+  for (const file of ['examples/customer-lookup/pom.xml', '.github/workflows/build.yml',
+    'examples/customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java#L116']) {
+    assert.ok(example.links.some(link => link.href === `${repo}/blob/${tag}/${file}`), `Missing example link: ${file}`)
+  }
+  const fixture = 'spancase-langchain4j/src/test/resources/fixtures/lookup/recordings/example/events.jsonl'
+  assert.ok(page('guide/replay').links.some(link => link.href === `${repo}/blob/${tag}/${fixture}`), 'Missing replay fixture')
+  assert.ok(page(`releases/${stable}`).links.some(link => link.href === release && link.label.includes('Released')))
+
   for (const [section, fragment] of [['navigation', ''], ['resources', '#use-spancase-in-your-project']]) {
     assert.ok(homeLinks.some(link => link.section === section && new URL(link.href, home).href === guide.href + fragment),
       `Missing guide link in homepage ${section}`)
   }
-  const repo = 'https://github.com/NjabuloM/spancase'
   const action = label => homeLinks.find(link => link.section === 'hero' && link.label === label)?.href
   assert.equal(action('Get started'), guide.pathname)
   assert.equal(action('View on GitHub'), repo)
-  console.log(`Verified static example, homepage actions, nested guide, internal links and logo at ${home.href}`)
+  console.log(`Verified ${site.size} pages, walkthrough, links, fragments, source and ${tag} at ${home.href}`)
 }
 
 const server = await preview({

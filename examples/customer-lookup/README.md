@@ -65,8 +65,11 @@ Missing opt-in or credentials stop setup before client construction. There is no
 
 The [module POM](pom.xml) builds directly from this checkout. For a separate project, run `./mvnw clean install` (Windows PowerShell `.\mvnw.cmd clean install`) from the [repository root](../../README.md#build). This installs the parent and libraries locally. The example skips installation and deployment.
 
-- **Stable** — Build from [`v0.1.0`](../../README.md#quick-start) and use the [released coordinates](../../docs/releases/0.1.0.md#installation-and-coordinates) shown below.
-- **Development** — Build from `main` and change both SpanCase versions below to `0.2.0-SNAPSHOT`.
+**Stable** — Build from [`v0.1.0`](../../README.md#quick-start) and use the [released coordinates](../../docs/releases/0.1.0.md#installation-and-coordinates) shown below.
+
+<!-- development-only -->
+**Development** — Build from `main` and change both SpanCase versions below to `0.2.0-SNAPSHOT`.
+<!-- end-development-only -->
 
 Use Java 21, LangChain4j `1.25.0`, JUnit Jupiter `5.14.3` and Maven Surefire `3.5.4` as in the [parent POM](../../pom.xml). Add the integrations to your test dependencies.
 

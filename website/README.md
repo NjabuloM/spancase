@@ -6,6 +6,11 @@ recordings, provider account or API key.
 
 ## Install and edit
 
+Use a Git checkout with the stable release tag available locally. The build
+reads the tag's file list with `git ls-tree`. If a shallow clone lacks the tag,
+run `git fetch origin tag v0.1.0` for the current release. The build itself
+does not fetch tags or contact GitHub.
+
 Use Node.js 24 LTS and its bundled npm 11. CI reads the exact Node version
 from [`.nvmrc`](.nvmrc). With nvm on Linux or macOS, run `nvm install` here.
 On Windows, install the version in that file and use `npm.cmd` if PowerShell
@@ -23,9 +28,57 @@ npm run docs:dev
 ```
 
 Open [the development server](http://127.0.0.1:5173/spancase/) or use the URL
-printed in the terminal if the port is busy. Edit [the homepage](src/index.md)
-or [the guide](src/guide/getting-started.md) and check the live update.
-Stop the server with Ctrl+C.
+printed in the terminal if the port is busy. Edit [the homepage](src/index.md),
+[getting started](src/guide/getting-started.md) or an included guide such as
+[offline replay](../docs/deterministic-replay.md). Check the live update.
+Stop the server with Ctrl+C before building a production preview.
+
+## Publish a guide
+
+The [catalogue](.vitepress/catalog.mjs) is the allowlist and sidebar. Each
+entry gives a label, a route without a leading slash or extension, and the
+Markdown path from the repository root. Edit the original file in `docs/`
+or the [customer example](../examples/customer-lookup/README.md). Keep
+site-specific introductions in `website/src/`.
+
+Both development and build commands recreate the ignored `.staging/` directory
+from the listed files and the logo. Never edit that directory. Restart the dev
+server after changing the catalogue. To add a page, review it against the
+stable tag first, then add its row under the appropriate reader task. Keep
+secrets, recordings, build outputs and local configuration out of the site.
+
+- Write relative Markdown links for the original GitHub file. The renderer
+  maps included destinations to site routes, retaining heading fragments.
+  Other files and directories must exist at the stable tag. The build uses
+  that Git tree to choose GitHub file and directory links. The preview checks
+  those paths again, including links written as absolute URLs. **Page source**
+  and the [maintainer checklist](../docs/releasing.md) follow `main` so readers
+  can inspect the current documentation.
+- Keep development instructions out of the stable build. A short, clearly
+  labelled GitHub-only note can sit between `<!-- development-only -->`
+  and `<!-- end-development-only -->` on separate lines outside code fences.
+- The [architecture diagram](../docs/architecture.md) has one Mermaid source.
+  GitHub renders it directly. The site converts its labelled nodes and arrows
+  to a static diagram with a text description. If changing its flowchart
+  syntax, update [the renderer](scripts/markdown.mjs) and inspect both views.
+
+## Change the stable release
+
+1. After publication, confirm the release tag, notes and supported versions.
+   Set `stable` in [the catalogue](.vitepress/catalog.mjs) to the version without
+   the leading `v`. This selects the release notes, badges and tagged source
+   links. Update the tag in the setup instructions above and the literal
+   versions in [getting started](src/guide/getting-started.md), including both
+   clone commands, the installation link and both Maven dependencies. Readers
+   can copy these directly from GitHub. Staging fails if they disagree with
+   the catalogue.
+2. Compare the mapped sources with the new tag. Confirm the root README,
+   customer example, POM snippets and current notes describe the same release.
+   Review commands, workflow paths, Java line links and fixture links against
+   that tag. Preserve historical producer metadata and prior tags.
+3. Run the walkthrough and both preview checks below. Verify the homepage,
+   release, source links and diagram. Check that development-only capabilities
+   are omitted or clearly linked to separate development documentation.
 
 ## Build and preview
 
@@ -71,11 +124,14 @@ and the explanation includes `TOO_MANY_CALLS`. It swaps the two badges in
 an in-memory copy of the rendered homepage and checks that verification fails.
 The generated files stay unchanged.
 
-The check follows internal links on the homepage and guide. Each internal
+The check tests stale versions in the original guide and a file that exists
+only in the local install. It then visits every mapped page and verifies its
+release and source links.
+It checks local destinations and heading fragments across the site. Each internal
 destination must stay under the configured base and return HTTP 200.
 Navigation and **Get started** must reach the local guide. The homepage
-resources link directly to its adoption section. The check verifies guide
-anchors and reads each step's commands, Java edits and expected output from
+resources link directly to its adoption section. The check reads each step's
+commands, Java edits and expected output from
 its rendered code blocks. It also repeats the duplicate lookup in an in-memory
 copy of the restore step and confirms that verification fails. It runs without
 Maven or external services.
@@ -90,12 +146,13 @@ article and supported scope links, including their destination headings.
 
 To exercise dead-link detection, temporarily add `[Missing](./missing-guide.md)`
 on its own line in `src/index.md`. The build must fail and identify the missing
-page. Remove the line before the next check.
+page. Also try changing a linked heading in an included guide. The preview
+check must reject the stale anchor. Restore the link and heading, then rebuild.
 
 To test frontmatter links, change only the homepage hero's `Get started`
 destination to `/guide/missing-hero`. Leave the navigation intact. Run
 `npm run docs:build` and then `npm run docs:check`. The preview check should
-report a 404 for the missing guide. Restore the action and repeat both
+report the unexpected destination. Restore the action and repeat both
 commands before committing.
 
 When changing the walkthrough, run the tagged example in a disposable clone.
@@ -131,7 +188,8 @@ The [documentation workflow](../.github/workflows/docs.yml) runs on every pull
 request and push to `main`. It installs from `package-lock.json`, checks the
 root build first and builds the project path last. Only a successful push build
 on `main` uploads `.vitepress/dist/` for Pages. Pull requests have read-only
-repository access and skip the upload and deployment.
+repository access and skip the upload and deployment. CI checks out the
+full history so the stable tag is available even on pull requests.
 
 The deployment job is disabled until DOC-08. Only that job requests Pages and
 identity token write permissions. No Pages configuration is needed for preview.

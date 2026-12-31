@@ -8,10 +8,10 @@
   },
   "packageManager": "npm@11.21.3",
   "scripts": {
-    "docs:dev": "vitepress dev --host 127.0.0.1",
-    "docs:build": "vitepress build",
+    "docs:dev": "node scripts/stage.mjs && vitepress dev --host 127.0.0.1",
+    "docs:build": "node scripts/stage.mjs && vitepress build",
     "docs:preview": "node scripts/preview.mjs",
-    "docs:check": "node scripts/preview.mjs --check"
+    "docs:check": "node --test scripts/release.test.mjs && node scripts/preview.mjs --check"
   },
   "devDependencies": {
     "parse5": "8.1.1",
