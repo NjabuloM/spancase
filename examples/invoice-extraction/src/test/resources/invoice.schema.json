@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["invoiceNumber", "supplier", "currency", "total"],
+  "properties": {
+    "invoiceNumber": { "type": "string", "minLength": 1 },
+    "supplier": { "type": "string", "minLength": 1 },
+    "currency": { "type": "string", "const": "ZAR" },
+    "total": { "type": "number", "minimum": 0 }
+  }
+}
