@@ -1,6 +1,6 @@
 # ADR-008: Maven publishing identity
 
-**Status:** Proposed. Central staging is blocked pending domain and publisher verification.
+**Status:** Proposed. Namespace verified. Publisher access still needs confirmation.
 
 **Date:** 2026-12-30
 
@@ -14,16 +14,19 @@ Retain `dev.spancase` for the parent and libraries. It matches the original
 No migration is needed. Keep the Java packages, producer resource path and
 historical recordings unchanged.
 
-The maintainers of [NjabuloM/spancase](https://github.com/NjabuloM/spancase)
-coordinate releases. The Central organisation controlling `dev.spancase` and
-the intended publisher's access remain unconfirmed. A GitHub namespace would
-change consumer coordinates and requires a separate maintainer decision.
+## Namespace verification
 
-## Public checks on 2026-12-30
+On 2026-12-31 the [SpanCase maintainer](https://github.com/NjabuloM/spancase)
+reported completing [Sonatype namespace verification](https://central.sonatype.org/register/namespace/)
+for `dev.spancase` using `spancase.dev`. Google Public DNS returned four
+NS records and one TXT record for the domain that day. This supersedes
+the negative DNS responses on 2026-12-30. The Portal confirmation is the
+evidence of domain control. Website deployment is independent.
 
-Google Public DNS returned `NXDOMAIN` for the NS and TXT queries at
-`spancase.dev`. Cloudflare also returned `NXDOMAIN` for TXT. Domain control
-remains unverified. No authenticated Central Portal status was available.
+The controlling Central account or organisation and the intended publisher's
+access still need confirmation. Keep staging blocked until both are recorded.
+
+## Public checks on 2026-12-31
 
 Under `https://repo.maven.apache.org/maven2/dev/spancase/<artifactId>/` we
 checked `maven-metadata.xml` and `0.2.0/<artifactId>-0.2.0.pom`. A control request for
@@ -42,22 +45,16 @@ namespace ownership or reveal unpublished deployments. Recheck all four
 coordinates and the Portal before staging. Stop on unresolved ownership,
 conflicting deployments, an occupied version or an inconclusive check.
 
-## Complete verification
+## Before staging
 
-1. Establish control of `spancase.dev`. In the [Central Portal](https://central.sonatype.com/),
-   sign in as the intended publisher and inspect the namespace and organisation.
-   Resolve any conflicting claim with Central Support before proceeding.
-2. For a new claim, follow [Sonatype's namespace procedure](https://central.sonatype.org/register/namespace/).
-   Request `dev.spancase` and add the assigned TXT value at the exact domain
-   `spancase.dev`. Confirm the value resolves publicly before requesting
-   verification. Website deployment is independent.
-3. Confirm **Verified** and the publisher's permission in the owning organisation.
-   Update this decision with the public organisation or account name, namespace,
-   date and permission confirmation. Keep account screenshots, keys, credentials
-   and recovery material out of Git.
-4. Run the [coordinate preflight](../releasing.md#check-maven-coordinates) on
-   the candidate. It checks the parent, libraries and examples locally.
-   Only the parent and three libraries are intended for Central.
+1. Sign in to the [Central Portal](https://central.sonatype.com/) as the intended
+   publisher. Check the controlling organisation, verified status, publishing
+   access and any pending deployments. Resolve conflicting claims with Central
+   Support. Keep screenshots, keys, credentials and recovery material out of Git.
+2. Repeat the public inventory for the proposed version and run the
+   [coordinate preflight](../releasing.md#check-maven-coordinates) on the
+   candidate. It checks the parent, libraries and examples locally. Only
+   the parent and three libraries are intended for Central.
 
 ## Maintain access
 
