@@ -114,6 +114,18 @@ final class InvoiceScenario {
     }
 
     @Test
+    void emptyInvoiceNumber() throws JsonProcessingException {
+        var invoice = map(value -> value.put("invoiceNumber", ""));
+        assertEquals("", invoice.required("invoiceNumber").textValue());
+    }
+
+    @Test
+    void emptySupplier() throws JsonProcessingException {
+        var invoice = map(value -> value.put("supplier", ""));
+        assertEquals("", invoice.required("supplier").textValue());
+    }
+
+    @Test
     void formattedTotal() throws JsonProcessingException {
         var invoice = map(value -> value.put("total", "R1,499.99"));
         assertEquals("R1,499.99", invoice.required("total").textValue());

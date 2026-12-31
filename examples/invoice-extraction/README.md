@@ -25,7 +25,7 @@ In PowerShell run
 .\mvnw.cmd -o -pl examples/invoice-extraction -am test
 ```
 
-To run only the seven workflow cases, insert `"-Dtest=InvoiceWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false"` before `test`. All seven should pass. Inspect the console or `examples/invoice-extraction/target/surefire-reports/TEST-example.invoice.InvoiceWorkflowTest.xml` for the synthetic model answer, mapped JSON and findings. Each scenario records into a fresh JUnit temporary directory.
+To run only the nine workflow cases, insert `"-Dtest=InvoiceWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false"` before `test`. All nine should pass. Inspect the console or `examples/invoice-extraction/target/surefire-reports/TEST-example.invoice.InvoiceWorkflowTest.xml` for the synthetic model answer, mapped JSON and findings. Each scenario records into a fresh JUnit temporary directory.
 
 ## Follow one invoice
 
@@ -40,13 +40,17 @@ To run only the seven workflow cases, insert `"-Dtest=InvoiceWorkflowTest" "-Dsu
 | --- | --- | --- | --- |
 | Original fields | PASSED | PASSED | Exact amount matches |
 | Drop `invoiceNumber` | FAILED | PASSED | Required field absent |
+| Set `invoiceNumber` to `""` | FAILED | PASSED | Invoice number present but empty |
+| Set `supplier` to `""` | FAILED | PASSED | Supplier present but empty |
 | Format total as `"R1,499.99"` | FAILED | FAILED | String in place of a number |
 | Change currency to `USD` | FAILED | PASSED | Only the full object constrains currency |
 | Change total to `-1499.99` | FAILED | FAILED | Below zero |
 | Change total to `1499.98` | PASSED | PASSED | Exact amount assertion fails by one cent |
 | Omit submission | NOT_EVALUATED | NOT_EVALUATED | Model answered, no final output event |
 
-[InvoiceWorkflowTest](src/test/java/example/invoice/InvoiceWorkflowTest.java) uses the JUnit Platform to launch one fresh [SpanCase scenario](../../docs/junit-scenarios.md) per case. Each expected failure must come from the extension and match both rules' statuses and findings. All schema violations point to event 2. The capture policy approves the response and four invoice fields. Removing `invoiceNumber` in the mapper leaves a complete object with a missing property. Withholding it during capture would leave incomplete evidence.
+[InvoiceWorkflowTest](src/test/java/example/invoice/InvoiceWorkflowTest.java) uses the JUnit Platform to launch one fresh [SpanCase scenario](../../docs/junit-scenarios.md) per case. Each expected failure must come from the extension and match both rules' statuses and findings. All schema violations point to event 2.
+
+The schema uses `required` to catch a missing `invoiceNumber`. An empty string still counts as present, so `minLength: 1` catches an empty `invoiceNumber` or `supplier`. The capture policy retains all four fields when supplied. Withholding a field during capture would leave incomplete evidence.
 
 Omitting `submit` leaves only the model request and response. Both rules report `CONTRACT_EVIDENCE_UNAVAILABLE` with gap `MISSING_FINAL_OUTPUT` and no event reference. The extension fails that inner JUnit test by default. The outer test passes only when it observes that failure.
 
@@ -56,4 +60,4 @@ A total of `1499.98` is a valid non-negative number. The [one-cent regression](s
 
 ## Try a reversible change
 
-In `invoice.schema.json`, remove `, "minimum": 0` from the total definition and rerun. Both rules now accept a negative number. Look for `negativeTotalFailsBothRules` failing because the inner scenario unexpectedly passed. Restore the minimum and rerun to return to seven passing tests.
+In `invoice.schema.json`, remove `, "minimum": 0` from the total definition and rerun. Both rules now accept a negative number. Look for `negativeTotalFailsBothRules` failing because the inner scenario unexpectedly passed. Restore the minimum and rerun to return to nine passing tests.

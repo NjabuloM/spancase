@@ -53,6 +53,16 @@ class InvoiceWorkflowTest {
         check("noSubmission", NOT_EVALUATED, NOT_EVALUATED);
     }
 
+    @Test
+    void emptyInvoiceNumberFailsOnlyTheObjectRule() {
+        check("emptyInvoiceNumber", FAILED, PASSED);
+    }
+
+    @Test
+    void emptySupplierFailsOnlyTheObjectRule() {
+        check("emptySupplier", FAILED, PASSED);
+    }
+
     private static void check(String method, Status invoice, Status total) {
         var request =
                 LauncherDiscoveryRequestBuilder.request()
