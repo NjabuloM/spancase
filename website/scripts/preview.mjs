@@ -34,7 +34,8 @@ function checkExample(homepage) {
   assert.ok(run, 'Missing customer lookup example')
   const example = pageText(run)
   assert.equal(example.match(/lookup_customer\("42"\)/g)?.length, 2, 'Expected two customer lookups')
-  for (const expected of ['8 events · 3 shown', 'Example Customer', 'count("one-lookup", tool(LOOKUP), 1, 1)']) {
+  assert.equal(findClass(run, 'sc-timeline').childNodes.filter(node => node.tagName === 'li').length, 8)
+  for (const expected of ['8 events', 'Example Customer', 'count("one-lookup", tool(LOOKUP), 1, 1)']) {
     assert.ok(example.includes(expected), `Missing static example text: ${expected}`)
   }
 
@@ -238,6 +239,7 @@ async function checkSite(home) {
   }
   const action = label => homeLinks.find(link => link.section === 'hero' && link.label === label)?.href
   assert.equal(action('Get started'), guide.pathname)
+  assert.equal(action('Run this example'), guide.pathname)
   assert.equal(action('View on GitHub'), repo)
   console.log(`Verified ${site.size} pages, walkthrough, links, fragments, source and ${tag} at ${home.href}`)
 }
@@ -250,9 +252,14 @@ const server = await preview({
   preview: { host: '127.0.0.1', port: 4173, strictPort: true }
 })
 
-if (process.argv.includes('--check')) {
+if (process.argv.includes('--check') || process.argv.includes('--demo')) {
   try {
-    await checkSite(new URL(server.resolvedUrls.local[0]))
+    const home = new URL(server.resolvedUrls.local[0])
+    if (process.argv.includes('--check')) await checkSite(home)
+    if (process.argv.includes('--demo')) {
+      const { checkDemo } = await import('./demo.mjs')
+      await checkDemo(home)
+    }
   } finally {
     await server.close()
   }

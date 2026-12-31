@@ -75,7 +75,9 @@ secrets, recordings, build outputs and local configuration out of the site.
 2. Compare the mapped sources with the new tag. Confirm the root README,
    customer example, POM snippets and current notes describe the same release.
    Review commands, workflow paths, Java line links and fixture links against
-   that tag. Preserve historical producer metadata and prior tags.
+   that tag. Recheck the [lookup demo](.vitepress/theme/LookupDemo.vue)
+   against `CustomerScenario.java` and `CustomerWorkflowTest.java`, including
+   the four source ranges. Preserve historical producer metadata and prior tags.
 3. Run the walkthrough and both preview checks below. Verify the homepage,
    release, source links and diagram. Check that development-only capabilities
    are omitted or clearly linked to separate development documentation.
@@ -123,6 +125,22 @@ The check verifies that the answer passes, the `one-lookup` contract fails
 and the explanation includes `TOO_MANY_CALLS`. It swaps the two badges in
 an in-memory copy of the rendered homepage and checks that verification fails.
 The generated files stay unchanged.
+
+Run `npm run docs:demo` against the same build with Google Chrome installed.
+The pinned Playwright driver uses the local browser, including on the Ubuntu
+CI runner. The [browser check](scripts/demo.mjs) goes offline after loading
+the homepage. It cycles through the four scenarios with the arrow keys,
+checks focus, verdicts, announcements and source links, and rejects any
+requests or navigation. It also opens the static example with scripting
+disabled and follows **Run this example** to the guide.
+
+The demo uses synthetic data. Its Java links point to the stable tag.
+The correct lookup shows the replay of `v1` in `reviewPromptChange()`.
+The revised prompt and incorrect ID show the comparison and subsequent
+candidate rejection in that method. For the duplicate, the walkthrough's
+one-line change demonstrates the answer assertion. The linked
+`repeatedLookupFailsTheCountContract()` test checks the violation and its
+zero-based sequence. That test passes when it finds the duplicate.
 
 The check tests stale versions in the original guide and a file that exists
 only in the local install. It then visits every mapped page and verifies its

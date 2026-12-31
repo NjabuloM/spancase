@@ -448,6 +448,8 @@ Use a reviewed mapping from the existing files to task-oriented site routes.
 
 ### DOC-06 — Demonstrate four agent behaviours in the browser
 
+**Status: Complete.** See the [interactive lookup example](website/.vitepress/theme/LookupDemo.vue) and [browser checks](website/scripts/demo.mjs).
+
 As a developer evaluating SpanCase, I want to switch between runs and see which checks passed or failed so that I can understand the value of behavioural testing before installing Java.
 
 **Depends on:** DOC-03, DOC-04, SPAN-16, SPAN-17
@@ -456,11 +458,11 @@ As a developer evaluating SpanCase, I want to switch between runs and see which 
 
 **Acceptance criteria**
 
-- [ ] Four labelled controls select the scenarios below without a page reload. The initial view shows the duplicate lookup. Each selection updates the request, ordered events, returned answer and relevant verdicts together.
-- [ ] The demo distinguishes the answer assertion, contract results, observed differences and approval outcome. Show only checks performed in that scenario. Explain why an observed difference need not fail a rule.
-- [ ] A persistent label identifies a simulation using synthetic data. Switching scenarios requires no network calls, credentials, uploads, Java runtime or backend. The demo cannot execute tools, query a provider or modify a baseline.
-- [ ] Readers can operate the controls by keyboard, identify the selected scenario and hear a concise result update through a screen reader. The static example and runnable guide remain available without JavaScript.
-- [ ] Automated checks cover all four states and a return to the initial state. Link the corresponding Java test so that readers can reproduce each outcome.
+- [x] Four labelled controls select the scenarios below without a page reload. The initial view shows the duplicate lookup. Each selection updates the request, ordered events, returned answer and relevant verdicts together.
+- [x] The demo distinguishes the answer assertion, contract results, observed differences and approval outcome. Show only checks performed in that scenario. Explain why an observed difference need not fail a rule.
+- [x] A persistent label identifies a simulation using synthetic data. Switching scenarios requires no network calls, credentials, uploads, Java runtime or backend. The demo cannot execute tools, query a provider or modify a baseline.
+- [x] Readers can operate the controls by keyboard, identify the selected scenario and hear a concise result update through a screen reader. The static example and runnable guide remain available without JavaScript.
+- [x] Automated checks cover all four states and a return to the initial state. Link the corresponding Java test so that readers can reproduce each outcome.
 
 | Scenario | Evidence to display | Expected result |
 | --- | --- | --- |
