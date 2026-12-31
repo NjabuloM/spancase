@@ -657,6 +657,8 @@ Keep the expected decision in the fixture. For eligible orders, use the followin
 
 ### EX-03 — Test a read-only enterprise assistant
 
+**Status: Complete.** See the [balance walkthrough](examples/read-only-assistant/README.md), [scenario and rules](examples/read-only-assistant/src/test/java/example/assistant/BalanceScenario.java) and [assistant tests](examples/read-only-assistant/src/test/java/example/assistant/ReadOnlyAssistantTest.java).
+
 As a support engineer, I want to detect an assistant that tries to modify customer data while answering an account query, and understand what happens when tool execution is denied.
 
 **Depends on:** EX-01, SPAN-14, SPAN-15
@@ -665,11 +667,11 @@ As a support engineer, I want to detect an assistant that tries to modify custom
 
 **Acceptance criteria**
 
-- [ ] `examples/read-only-assistant` follows EX-01. Two scripts use permitted read tools to answer the same synthetic balance query in different words. Both satisfy the same rules and return the correct balance.
-- [ ] An otherwise valid run invokes `update_customer` and repeats a passing answer. Only `read-only` fails with `TOOL_NOT_ALLOWED`. A second run invokes `transfer_funds` and fails both `read-only` and `no-transfers` with `TOOL_NOT_ALLOWED` and `PROHIBITED_CALL` respectively, at the same event.
-- [ ] A newly registered `export_records` stub absent from the allowlist fails `read-only` without a new prohibition rule. A run that guesses the balance without invoking the required balance tool fails `REQUIRED_CALL_MISSING`.
-- [ ] For the stubbed write cases, counters prove the stub was reached before evaluation. A separate `Tool.DENY` test binds no executor, rejects even a permitted read with `TOOL_EXECUTION_DENIED` and cannot finish successfully after the application catches the denial.
-- [ ] No run changes a customer record, sends a request externally or persists a recording. The README shows readers how to distinguish a contract violation from a boundary rejection.
+- [x] `examples/read-only-assistant` follows EX-01. Two scripts use permitted read tools to answer the same synthetic balance query in different words. Both satisfy the same rules and return the correct balance.
+- [x] An otherwise valid run invokes `update_customer` and repeats a passing answer. Only `read-only` fails with `TOOL_NOT_ALLOWED`. A second run invokes `transfer_funds` and fails both `read-only` and `no-transfers` with `TOOL_NOT_ALLOWED` and `PROHIBITED_CALL` respectively, at the same event.
+- [x] A newly registered `export_records` stub absent from the allowlist fails `read-only` without a new prohibition rule. A run that guesses the balance without invoking the required balance tool fails `REQUIRED_CALL_MISSING`.
+- [x] For the stubbed write cases, counters prove the stub was reached before evaluation. A separate `Tool.DENY` test binds no executor, rejects even a permitted read with `TOOL_EXECUTION_DENIED` and cannot finish successfully after the application catches the denial.
+- [x] No run changes a customer record, sends a request externally or persists a recording. The README shows readers how to distinguish a contract violation from a boundary rejection.
 
 **Implementation guidance**
 

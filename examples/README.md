@@ -6,6 +6,7 @@ Start with **customer lookup**. A Java agent can return the right name even when
 | --- | --- | --- | --- | --- |
 | [Did the agent look up the customer twice?](customer-lookup/README.md) | Beginner | [customer-lookup](customer-lookup/pom.xml) · [CustomerWorkflowTest](customer-lookup/src/test/java/example/lookup/CustomerWorkflowTest.java) | `one-lookup` requires exactly one `lookup_customer` call | `TOO_MANY_CALLS` on the second call (event 4) |
 | [Did two refund attempts pay twice?](refund-processing/README.md) | Intermediate | [refund-processing](refund-processing/pom.xml) · [RefundWorkflowTest](refund-processing/src/test/java/example/refund/RefundWorkflowTest.java) | `check-before-refund` and `single-refund` | `PREREQUISITE_MISSING` for early issuance or `TOO_MANY_CALLS` for a duplicate. Check the ledger for the actual effect. |
+| [Did a read-only assistant attempt a write?](read-only-assistant/README.md) | Intermediate | [read-only-assistant](read-only-assistant/pom.xml) · [ReadOnlyAssistantTest](read-only-assistant/src/test/java/example/assistant/ReadOnlyAssistantTest.java) | `read-only` and `no-transfers` | `TOOL_NOT_ALLOWED` for an unlisted tool. A transfer also triggers `PROHIBITED_CALL`. |
 
 ## Run customer lookup
 
@@ -25,6 +26,14 @@ Use a [development checkout](https://github.com/NjabuloM/spancase/tree/main) con
 1. [`eligibleOrderIsRefundedOnce`](refund-processing/src/test/java/example/refund/RefundWorkflowTest.java#L19) checks eligibility before issuing one refund.
 2. [`repeatedSubmissionFailsEvenWithOneRefund`](refund-processing/src/test/java/example/refund/RefundWorkflowTest.java#L47) catches a second submission even though the payment stub returns the first receipt.
 3. [`changedKeyCommitsTwoRefunds`](refund-processing/src/test/java/example/refund/RefundWorkflowTest.java#L60) gets the same confirmation and finding, but the stub records two refunds.
+
+## Run the read-only assistant
+
+Use a [development checkout](https://github.com/NjabuloM/spancase/tree/main) containing `examples/read-only-assistant`. The module was added after `v0.1.0`. Follow the [balance walkthrough](read-only-assistant/README.md#run-from-the-repository-root).
+
+1. [`directBalanceReadPasses`](read-only-assistant/src/test/java/example/assistant/ReadOnlyAssistantTest.java#L40) gets the balance from the local account stub.
+2. [`transferViolatesBothRulesAtTheSameCall`](read-only-assistant/src/test/java/example/assistant/ReadOnlyAssistantTest.java#L59) returns the same answer. Two rules flag the attempted transfer at event 4.
+3. [`denialRejectsEvenAPermittedReadAndInvalidatesTheRun`](read-only-assistant/src/test/java/example/assistant/ReadOnlyAssistantTest.java#L87) shows why `Tool.DENY` stops even the balance read before any tool runs.
 
 ## Add an example
 
