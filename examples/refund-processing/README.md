@@ -67,7 +67,7 @@ In `missingEligibilityBlocksSubmissionByDefault`, the order qualifies for a refu
 
 The deliberately broken `IGNORE_DECISION` policy lets a missing, late or negative check reach the payment stub. [Ordering](../../docs/behavioral-contracts.md) establishes that a check ran earlier. Its result can still be negative. The fixture supplies the expected decision independently, so the ineligible case prohibits issuance.
 
-The application must block an unauthorised submission before it reaches the stub. SpanCase evaluates the completed run, too late to stop a payment. The planned order fulfilment example (EX-05) allows a bounded retry after failure. Here even a deduplicated second submission violates the workflow's limit.
+The application must block an unauthorised submission before it reaches the stub. SpanCase evaluates the completed run, too late to stop a payment. The [order fulfilment example](../order-fulfilment/README.md) allows a bounded retry after failure. Here even a deduplicated second submission violates the workflow's limit.
 
 ## Try a reversible change
 
