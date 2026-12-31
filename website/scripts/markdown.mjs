@@ -1,7 +1,6 @@
-import { realpathSync, statSync } from 'node:fs'
-import { posix, resolve } from 'node:path'
+import { posix } from 'node:path'
 import { pages, repo, sourceUrl, tag } from '../.vitepress/catalog.mjs'
-import { root } from './stage.mjs'
+import { releaseKind } from './release.mjs'
 
 const routes = new Map([...pages].map(([page, file]) => [file, page]))
 
@@ -9,16 +8,14 @@ const routes = new Map([...pages].map(([page, file]) => [file, page]))
 export function destination(source, href) {
   if (!href || /^(?:[a-z][a-z\d+.-]*:|[/?#])/i.test(href)) return href
   const [, path, suffix] = href.match(/^([^?#]+)(.*)$/)
-  const target = posix.join(posix.dirname(source), decodeURIComponent(path))
+  const target = posix.join(posix.dirname(source), decodeURIComponent(path)).replace(/\/$/, '')
   if (target === '..' || target.startsWith('../') || target.includes('\\')) throw new Error(`Link outside repository: ${href}`)
   const page = routes.get(target)
   if (page) return `/${page}${suffix}`
   if (target === 'docs/releasing.md') return sourceUrl(target) + suffix
 
-  const file = resolve(root, target)
-  if (realpathSync(file) !== file) throw new Error(`Unexpected link target: ${target}`)
-  const kind = statSync(file).isDirectory() ? 'tree' : 'blob'
-  return `${repo}/${kind}/${tag}/${encodeURI(target)}${suffix}`
+  const encoded = target.split('/').map(encodeURIComponent).join('/')
+  return `${repo}/${releaseKind(target)}/${tag}/${encoded}${suffix}`
 }
 
 // The architecture chart uses labelled nodes and directed edges. Keep the same

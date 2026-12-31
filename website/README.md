@@ -6,6 +6,11 @@ recordings, provider account or API key.
 
 ## Install and edit
 
+Use a Git checkout with the stable release tag available locally. The build
+reads the tag's file list with `git ls-tree`. If a shallow clone lacks the tag,
+run `git fetch origin tag v0.1.0` for the current release. The build itself
+does not fetch tags or contact GitHub.
+
 Use Node.js 24 LTS and its bundled npm 11. CI reads the exact Node version
 from [`.nvmrc`](.nvmrc). With nvm on Linux or macOS, run `nvm install` here.
 On Windows, install the version in that file and use `npm.cmd` if PowerShell
@@ -44,7 +49,9 @@ secrets, recordings, build outputs and local configuration out of the site.
 
 - Write relative Markdown links for the original GitHub file. The renderer
   maps included destinations to site routes, retaining heading fragments.
-  Other files and directories open on GitHub at the stable tag. **Page source**
+  Other files and directories must exist at the stable tag. The build uses
+  that Git tree to choose GitHub file and directory links. The preview checks
+  those paths again, including links written as absolute URLs. **Page source**
   and the [maintainer checklist](../docs/releasing.md) follow `main` so readers
   can inspect the current documentation.
 - Keep development instructions out of the stable build. A short, clearly
@@ -59,9 +66,12 @@ secrets, recordings, build outputs and local configuration out of the site.
 
 1. After publication, confirm the release tag, notes and supported versions.
    Set `stable` in [the catalogue](.vitepress/catalog.mjs) to the version without
-   the leading `v`. This selects the release notes, badges, checkout commands,
-   dependency versions and tagged source links. Site templates use
-   `__STABLE__`. Repository guides keep literal versions for GitHub.
+   the leading `v`. This selects the release notes, badges and tagged source
+   links. Update the tag in the setup instructions above and the literal
+   versions in [getting started](src/guide/getting-started.md), including both
+   clone commands, the installation link and both Maven dependencies. Readers
+   can copy these directly from GitHub. Staging fails if they disagree with
+   the catalogue.
 2. Compare the mapped sources with the new tag. Confirm the root README,
    customer example, POM snippets and current notes describe the same release.
    Review commands, workflow paths, Java line links and fixture links against
@@ -114,7 +124,9 @@ and the explanation includes `TOO_MANY_CALLS`. It swaps the two badges in
 an in-memory copy of the rendered homepage and checks that verification fails.
 The generated files stay unchanged.
 
-The check visits every mapped page and verifies its release and source links.
+The check tests stale versions in the original guide and a file that exists
+only in the local install. It then visits every mapped page and verifies its
+release and source links.
 It checks local destinations and heading fragments across the site. Each internal
 destination must stay under the configured base and return HTTP 200.
 Navigation and **Get started** must reach the local guide. The homepage
@@ -176,7 +188,8 @@ The [documentation workflow](../.github/workflows/docs.yml) runs on every pull
 request and push to `main`. It installs from `package-lock.json`, checks the
 root build first and builds the project path last. Only a successful push build
 on `main` uploads `.vitepress/dist/` for Pages. Pull requests have read-only
-repository access and skip the upload and deployment.
+repository access and skip the upload and deployment. CI checks out the
+full history so the stable tag is available even on pull requests.
 
 The deployment job is disabled until DOC-08. Only that job requests Pages and
 identity token write permissions. No Pages configuration is needed for preview.

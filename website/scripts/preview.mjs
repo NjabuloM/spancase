@@ -3,6 +3,7 @@ import { parse } from 'parse5'
 import { preview } from 'vite'
 import config from '../.vitepress/config.mjs'
 import { pages, release, repo, sourceUrl, stable, tag } from '../.vitepress/catalog.mjs'
+import { releaseKind } from './release.mjs'
 
 const { base } = config
 
@@ -167,7 +168,9 @@ async function checkPages(home) {
     for (const { href } of links) {
       if (href === sourceUrl(source) || href === sourceUrl('docs/releasing.md')) continue
       if (href.startsWith(`${repo}/blob/`) || href.startsWith(`${repo}/tree/`)) {
-        assert.equal(href.slice(repo.length + 1).split('/')[1], tag, `Unpinned repository link on ${route}: ${href}`)
+        const [kind, ref, ...path] = new URL(href).pathname.slice(new URL(repo).pathname.length + 1).split('/')
+        assert.equal(ref, tag, `Unpinned repository link on ${route}: ${href}`)
+        assert.equal(kind, releaseKind(decodeURIComponent(path.join('/'))), `Wrong repository link type on ${route}: ${href}`)
       }
     }
   }

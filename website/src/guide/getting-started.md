@@ -1,7 +1,7 @@
 # Test a customer lookup
 
 A Java agent returns `Example Customer`. Did it look up customer 42 once or
-twice? Run the [SpanCase v__STABLE__ example](../../../examples/customer-lookup/README.md),
+twice? Run the [SpanCase v0.1.0 example](../../../examples/customer-lookup/README.md),
 make the agent repeat the call and see which assertion catches it.
 The model runs locally and the directory is a stub. You need no API key.
 
@@ -17,13 +17,13 @@ The clone checks out the release tag. Git's detached HEAD message is expected.
 ::: code-group
 
 ```bash [Linux or macOS]
-git clone --branch v__STABLE__ --depth 1 https://github.com/NjabuloM/spancase.git
+git clone --branch v0.1.0 --depth 1 https://github.com/NjabuloM/spancase.git
 cd spancase
 ./mvnw -pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
 
 ```powershell [Windows PowerShell]
-git clone --branch v__STABLE__ --depth 1 https://github.com/NjabuloM/spancase.git
+git clone --branch v0.1.0 --depth 1 https://github.com/NjabuloM/spancase.git
 cd spancase
 .\mvnw.cmd -pl examples/customer-lookup -am "-Dtest=CustomerWorkflowTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
@@ -174,7 +174,7 @@ The example builds its dependencies from source. For a separate Maven project,
 first inspect or save any recordings you want to keep. The `clean` phase
 removes the example's `target/` directory.
 
-From the restored **v__STABLE__ checkout**, install the parent and three libraries
+From the restored **v0.1.0 checkout**, install the parent and three libraries
 in your local Maven repository. This step can download additional build plugins.
 
 ::: code-group
@@ -189,7 +189,7 @@ in your local Maven repository. This step can download additional build plugins.
 
 :::
 
-The [release installation instructions](../../../docs/releases/__STABLE__.md#installation-and-coordinates)
+The [release installation instructions](../../../docs/releases/0.1.0.md#installation-and-coordinates)
 use locally built artifacts. This setup does not require SpanCase on Maven Central.
 The release targets a synchronous, sequential LangChain4j agent with JDK 21,
 LangChain4j 1.25.0, JUnit Jupiter 5.14.3 and Maven Surefire 3.5.4.
@@ -201,13 +201,13 @@ Both bring in `spancase-core` transitively.
 <dependency>
     <groupId>dev.spancase</groupId>
     <artifactId>spancase-langchain4j</artifactId>
-    <version>__STABLE__</version>
+    <version>0.1.0</version>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>dev.spancase</groupId>
     <artifactId>spancase-junit-jupiter</artifactId>
-    <version>__STABLE__</version>
+    <version>0.1.0</version>
     <scope>test</scope>
 </dependency>
 ```
