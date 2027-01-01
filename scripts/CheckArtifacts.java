@@ -4,12 +4,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -121,12 +123,53 @@ class CheckArtifacts {
         }
     }
 
-    private static void checkContents(String module, Path path, String suffix) throws IOException {
+    private static Set<String> productionSources(Path root) throws IOException {
+        var names = new TreeSet<String>();
+        try (var files = Files.walk(root)) {
+            files.filter(Files::isRegularFile)
+                    .filter(file -> file.getFileName().toString().endsWith(".java"))
+                    .forEach(file -> names.add(root.relativize(file).toString().replace('\\', '/')));
+        }
+        return names;
+    }
+
+    private static boolean matchesFile(JarFile jar, String name, Path root) throws IOException {
+        var file = root.resolve(name);
+        return Files.isRegularFile(file) && Files.size(file) > 0
+                && Arrays.equals(Files.readAllBytes(file), read(jar, name));
+    }
+
+    private static void checkJavadoc(JarFile jar, Path path, String api) throws IOException {
+        int split = api.lastIndexOf('/') + 1;
+        String type = api.substring(split);
+        String summary = api.substring(0, split) + "package-summary.html";
+        String index = new String(read(jar, "index.html"), StandardCharsets.UTF_8);
+        // JDK 21 lists packages on the overview or redirects straight to a single package.
+        require(index.contains("<title>") && index.contains("<html")
+                && index.contains("<a href=\"" + summary + "\""), path, "index.html link to " + summary);
+        if (index.contains("index-redirect-page")) {
+            require(index.contains("rel=\"canonical\" href=\"" + summary + "\"")
+                    && index.contains("window.location.replace('" + summary + "')")
+                    && index.contains("content=\"0;" + summary + "\""), path, "index.html redirect to " + summary);
+        }
+        String packagePage = new String(read(jar, summary), StandardCharsets.UTF_8);
+        require(packagePage.contains("<a href=\"" + type + ".html\""), path, summary + " link to " + type);
+        String classes = new String(read(jar, "allclasses-index.html"), StandardCharsets.UTF_8);
+        require(classes.contains("<a href=\"" + api + ".html\""), path, "class index link to " + type);
+        String page = new String(read(jar, api + ".html"), StandardCharsets.UTF_8);
+        require(page.contains("<title>" + type + " ") && page.contains(">public ")
+                && page.contains("class=\"type-signature\""), path, api + ".html");
+    }
+
+    static void checkContents(String module, Path path, String suffix) throws IOException {
         String api = API.get(module);
         String metadata = "META-INF/maven/" + GROUP + "/" + module + "/";
+        var sources = Path.of(module, "src/main/java");
+        Set<String> missingSources = suffix.equals("-sources.jar") ? productionSources(sources) : Set.of();
         var docs = Path.of(module, "target/reports/apidocs");
         var entries = new HashSet<String>();
         try (var jar = new JarFile(path.toFile())) {
+            if (suffix.equals("-javadoc.jar")) checkJavadoc(jar, path, api);
             for (var entry : jar.stream().filter(e -> !e.isDirectory()).toList()) {
                 String name = entry.getName();
                 require(entries.add(name) && !name.contains("..") && !name.contains("\\")
@@ -134,12 +177,11 @@ class CheckArtifacts {
                 if (name.equals("META-INF/MANIFEST.MF") || name.equals(metadata + "pom.properties")
                         || name.equals(metadata + "pom.xml")) continue;
                 boolean allowed = switch (suffix) {
-                    case "-sources.jar" -> name.endsWith(".java")
-                            && Files.isRegularFile(Path.of(module, "src/main/java").resolve(name));
-                    case "-javadoc.jar" -> Files.isRegularFile(docs.resolve(name))
-                            && !name.contains("recordings/")
+                    case "-sources.jar" -> missingSources.remove(name) && matchesFile(jar, name, sources);
+                    case "-javadoc.jar" -> !name.contains("recordings/")
                             && (name.equals("element-list") || name.matches("legal/[A-Z_]+")
-                                    || name.matches(".+\\.(html|js|css|png|svg|md)"));
+                                    || name.matches(".+\\.(html|js|css|png|svg|md)"))
+                            && matchesFile(jar, name, docs);
                     default -> name.equals("META-INF/LICENSE") || name.equals("META-INF/NOTICE")
                             || (name.startsWith("dev/spancase/") && name.endsWith(".class")
                                     && Files.isRegularFile(Path.of(module, "target/classes").resolve(name)))
@@ -148,24 +190,11 @@ class CheckArtifacts {
                 };
                 require(allowed, path, "archive contents: " + name);
             }
-            switch (suffix) {
-                case "-sources.jar" -> {
-                    var source = Path.of(module, "src/main/java", api + ".java");
-                    require(Files.size(source) > 0 && Arrays.equals(Files.readAllBytes(source),
-                            read(jar, api + ".java")), path, api + ".java");
-                }
-                case "-javadoc.jar" -> {
-                    String index = new String(read(jar, "index.html"), StandardCharsets.UTF_8);
-                    String classes = new String(read(jar, "allclasses-index.html"), StandardCharsets.UTF_8);
-                    String page = new String(read(jar, api + ".html"), StandardCharsets.UTF_8);
-                    String type = api.substring(api.lastIndexOf('/') + 1);
-                    require(index.contains("<title>") && index.contains("<html") && index.contains("href=\""),
-                            path, "index.html");
-                    require(classes.contains("href=\"" + api + ".html\""), path, "class index link to " + type);
-                    require(page.contains("<title>" + type + " ") && page.contains(">public ")
-                            && page.contains("class=\"type-signature\""), path, api + ".html");
-                }
-                default -> require(read(jar, api + ".class").length > 0, path, api + ".class");
+            if (suffix.equals("-sources.jar")) {
+                if (!missingSources.isEmpty()) throw new IllegalStateException(path + " lacks " + missingSources);
+                require(entries.contains(api + ".java"), path, api + ".java");
+            } else if (suffix.equals(".jar")) {
+                require(read(jar, api + ".class").length > 0, path, api + ".class");
             }
         }
         System.out.println("Inspected " + path.getFileName() + " for " + api);

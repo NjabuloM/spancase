@@ -84,9 +84,20 @@ java "-Dmaven.repo.local=$repo" scripts/CheckArtifacts.java --release $version
 
 Expect **13 primary files** under `dev/spancase`. The parent contributes one POM. Each library contributes a POM, binary JAR, `-sources.jar` and `-javadoc.jar`. Only the libraries activate the [Source](https://maven.apache.org/plugins/maven-source-plugin/jar-no-fork-mojo.html) and [Javadoc](https://maven.apache.org/plugins/maven-javadoc-plugin/jar-mojo.html) executions. Examples stay outside the release selection.
 
-The [checker](../scripts/CheckArtifacts.java) compares the installed files with the build, checks the existing binary metadata and inspects the production source and generated public API pages for `Contracts`, `LangChain4jCapture` and `SpanCaseExtension`. It asks Maven to resolve each installed POM offline with `-N` outside the reactor. Review the effective models under `target/release-check/` for inherited [Central metadata](https://central.sonatype.org/publish/requirements/), dependency versions and the proposed SCM tag.
+The [checker](../scripts/CheckArtifacts.java) compares the installed files with the build and checks binary metadata. Each sources JAR must contain every Java file under its module's `src/main/java` with identical, non-empty contents. Javadoc files must match the generated files under `target/reports/apidocs`. The checker follows the JDK 21 overview or redirect to the package summary and verifies links from there and the class index to `Contracts`, `LangChain4jCapture` or `SpanCaseExtension`.
 
-To check the failure path, temporarily move `dev/spancase/spancase-core/0.2.0/spancase-core-0.2.0-sources.jar` out of the disposable repository. Repeat the last command. Expect a non-zero exit naming the missing file. Restore it and check all 13 files again. This local rehearsal creates no Git tag, signs no files and uploads nothing.
+The checker asks Maven to resolve each installed POM offline with `-N` outside the reactor. Review the effective models under `target/release-check/` for inherited [Central metadata](https://central.sonatype.org/publish/requirements/), dependency versions and the proposed SCM tag.
+
+To check the failure path, temporarily move `dev/spancase/spancase-core/0.2.0/spancase-core-0.2.0-sources.jar` out of the disposable repository. Repeat the last command. Expect a non-zero exit naming the missing file. Restore it and check all 13 files again.
+
+The [archive regression tests](../scripts/TestArtifactContents.java) run in the release job. They damage temporary copies of the JARs to check for missing or altered sources, broken Javadoc navigation and modified documentation assets. To repeat the tests locally after the build, run these commands in either shell for the rehearsed version.
+
+```sh
+javac -d target/release-tests scripts/CheckArtifacts.java scripts/TestArtifactContents.java
+java -cp target/release-tests TestArtifactContents 0.2.0
+```
+
+This local rehearsal creates no Git tag, signs no files and uploads nothing.
 
 ## 3. Publish after approval
 

@@ -91,6 +91,9 @@ jobs:
           ./mvnw -B -ntp "$local_repo" -Pcentral-release -pl :spancase-parent,:spancase-core,:spancase-langchain4j,:spancase-junit-jupiter clean install
           java "$local_repo" scripts/CheckArtifacts.java --release "$CANDIDATE"
 
+          javac -d target/release-tests scripts/CheckArtifacts.java scripts/TestArtifactContents.java
+          java -cp target/release-tests TestArtifactContents "$CANDIDATE"
+
           classifier="spancase-core-$CANDIDATE-sources.jar"
           mv "$repo/dev/spancase/spancase-core/$CANDIDATE/$classifier" "$RUNNER_TEMP/$classifier"
           if java "$local_repo" scripts/CheckArtifacts.java --release "$CANDIDATE" > "$RUNNER_TEMP/check.log" 2>&1; then
