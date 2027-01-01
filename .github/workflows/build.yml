@@ -52,7 +52,7 @@ jobs:
           if ($null -eq $passed) { throw 'The customer workflow did not pass.' }
 
   release-artifacts:
-    # Isolate the unsigned rehearsal from the normal snapshot builds and their caches.
+    # Isolate disposable signing keys and the release repository from the normal snapshot builds and their caches.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -81,15 +81,13 @@ jobs:
             }
           }
           "CANDIDATE=$version" >> $env:GITHUB_ENV
-      - name: Check the installed POMs, binaries, sources and Javadoc
+      - name: Check the 13 installed files and rehearse signing with disposable keys
         shell: bash
         run: |
           repo="$RUNNER_TEMP/release-repository"
           local_repo="-Dmaven.repo.local=$repo"
-          ./mvnw -B -ntp "$local_repo" -Pcentral-release org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom -Doutput=target/effective-pom.xml
-          java scripts/CheckArtifacts.java --coordinates target/effective-pom.xml
-          ./mvnw -B -ntp "$local_repo" -Pcentral-release -pl :spancase-parent,:spancase-core,:spancase-langchain4j,:spancase-junit-jupiter clean install
-          java "$local_repo" scripts/CheckArtifacts.java --release "$CANDIDATE"
+          mkdir "$repo"
+          bash scripts/rehearse-signing.sh "$CANDIDATE" "$repo"
 
           javac -d target/release-tests scripts/CheckArtifacts.java scripts/TestArtifactContents.java
           java -cp target/release-tests TestArtifactContents "$CANDIDATE"

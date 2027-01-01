@@ -876,7 +876,7 @@ As a maintainer, I want a verified namespace that the project can retain so that
 
 ### REL-02 — Generate source and Javadoc JARs and validate release metadata
 
-**Status: Complete.** See the [unsigned Central rehearsal](docs/releasing.md#inspect-the-unsigned-central-artifacts), [artifact checker](scripts/CheckArtifacts.java) and [Maven workflow](.github/workflows/build.yml).
+**Status: Complete.** See the [Central signing rehearsal](docs/releasing.md#rehearse-central-signing), [artifact checker](scripts/CheckArtifacts.java) and [Maven workflow](.github/workflows/build.yml).
 
 As a Java developer, I want Maven and my IDE to resolve the library, source and API documentation for the same version so that I can inspect SpanCase without cloning its repository.
 
@@ -909,6 +909,8 @@ As a Java developer, I want Maven and my IDE to resolve the library, source and 
 
 ### REL-03 — Sign release artifacts and protect publishing credentials
 
+**Status: In progress.** The [disposable signing rehearsal](docs/releasing.md#rehearse-central-signing) covers the 13 files. Production signing and publication remain blocked pending explicit approval and independent verification of the [signing identity](docs/signing.md), plus protected credentials.
+
 As a maintainer, I want consumers to verify the origin of each artifact while keeping the signing key and Central credentials outside routine development and CI.
 
 **Depends on:** REL-02. Provision the publishing token after REL-01.
@@ -919,7 +921,7 @@ As a maintainer, I want consumers to verify the origin of each artifact while ke
 
 - [ ] Document the release signing identity, full public fingerprint, expiry, recovery and rotation procedures. Make the public key discoverable through a key service supported by Central and verify it independently using a clean keyring.
 - [ ] Each of the 13 primary files has a detached ASCII-armoured `.asc` signature. Verify every signature against the approved fingerprint or its authorised signing subkey. An absent signature, wrong signer or modified file stops release preparation.
-- [ ] Signing is opt-in. A release build with missing signing material fails before any upload. A disposable test key can exercise the local procedure without access to release credentials. Reject test-key signatures at the production gate.
+- [x] Signing is opt-in. A release build with missing signing material fails before any upload. A disposable test key can exercise the local procedure without access to release credentials. Reject test-key signatures at the production gate.
 - [ ] Keep signing material and the expiring Portal token in separate protected contexts. Ordinary PRs, fork builds, documentation jobs and example tests have access to neither. The upload job has no signing key. Protect the Portal token as a publishing credential even though the workflow requests manual publication.
 - [ ] No private keys, passphrases, bearer tokens, generated settings, temporary keyrings or recovery codes enter Git, logs, caches or uploaded evidence. Document revocation and replacement following exposure.
 
