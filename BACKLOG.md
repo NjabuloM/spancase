@@ -876,6 +876,8 @@ As a maintainer, I want a verified namespace that the project can retain so that
 
 ### REL-02 — Generate source and Javadoc JARs and validate release metadata
 
+**Status: Complete.** See the [unsigned Central rehearsal](docs/releasing.md#inspect-the-unsigned-central-artifacts), [artifact checker](scripts/CheckArtifacts.java) and [Maven workflow](.github/workflows/build.yml).
+
 As a Java developer, I want Maven and my IDE to resolve the library, source and API documentation for the same version so that I can inspect SpanCase without cloning its repository.
 
 **Depends on:** SPAN-18. Final coordinates follow REL-01.
@@ -884,11 +886,11 @@ As a Java developer, I want Maven and my IDE to resolve the library, source and 
 
 **Acceptance criteria**
 
-- [ ] An opt-in release build produces the following **13 primary files** for one version. Signatures and checksums are counted separately. No binary, source or Javadoc JAR is expected for the parent.
-- [ ] Each source JAR contains representative production sources from its own module. Each Javadoc JAR contains `index.html` and an accessible public API page. Empty placeholder archives, test sources, local settings and generated recordings fail the check.
-- [ ] The published POMs resolve with the published parent and contain or inherit valid project names, descriptions, URLs, Apache-2.0 licence, developer and SCM metadata. Release coordinates and parent references have no snapshot versions or unresolved build-only placeholders. The release SCM tag matches the proposed Git tag.
-- [ ] Preserve the existing binary checks for Maven coordinates, implementation version, licence, notice and core producer version. The example remains excluded from installation and publication. Existing recording compatibility checks stay intact.
-- [ ] Ordinary `verify` and `clean install` on Ubuntu and Windows require no signing material, Portal token or release profile.
+- [x] An opt-in release build produces the following **13 primary files** for one version. Signatures and checksums are counted separately. No binary, source or Javadoc JAR is expected for the parent.
+- [x] Each source JAR contains representative production sources from its own module. Each Javadoc JAR contains `index.html` and an accessible public API page. Empty placeholder archives, test sources, local settings and generated recordings fail the check.
+- [x] The published POMs resolve with the published parent and contain or inherit valid project names, descriptions, URLs, Apache-2.0 licence, developer and SCM metadata. Release coordinates and parent references have no snapshot versions or unresolved build-only placeholders. The release SCM tag matches the proposed Git tag.
+- [x] Preserve the existing binary checks for Maven coordinates, implementation version, licence, notice and core producer version. The example remains excluded from installation and publication. Existing recording compatibility checks stay intact.
+- [x] Ordinary `verify` and `clean install` on Ubuntu and Windows require no signing material, Portal token or release profile.
 
 | Artifact | POM | Binary JAR | Sources JAR | Javadoc JAR |
 | --- | ---: | ---: | ---: | ---: |

@@ -2,7 +2,7 @@
 
 Use this checklist on the exact commit proposed for a release. [SpanCase 0.1.0](https://github.com/NjabuloM/spancase/releases/tag/v0.1.0) is the latest stable source release. Reserve `0.1.1` for corrective changes to that release. Development on `main` uses `0.2.0-SNAPSHOT` with the SCM tag set to `HEAD`.
 
-For a release, replace `<version>` below with the intended version without the `-SNAPSHOT` suffix. To check a development build, use only section 2 and pass the full snapshot version to the artifact checker.
+For a release, replace `<version>` below with the intended version without the `-SNAPSHOT` suffix. For a development build, run the coordinate and installed library checks in section 2 with the full snapshot version. Skip the unsigned Central rehearsal unless you are testing the release profile.
 
 ## 1. Review the candidate
 
@@ -53,6 +53,51 @@ java scripts/CheckArtifacts.java "<version>"
 - [ ] Check that Maven installed the parent POM and the three library JARs with their POMs. All examples must be excluded from installation. The [artifact checker](../scripts/CheckArtifacts.java) compares each built JAR byte for byte with its installed copy. It also checks the embedded Maven coordinates, implementation version, license, notice and core recording producer version.
 - [ ] Confirm the standalone run uses the installed libraries. Inspect the Surefire report for `CustomerWorkflowTest` and the generated `v2` manifest beneath the example's `target/workflows` directory. Expect `producerVersion` to match the build version, schema `1.1.0`, a rejected wrong-ID candidate and successful offline replay of the approved replacement.
 - [ ] Retain the commit, build URLs, OS, JDK and wrapper versions and any deviations with the release review. Review any performance claims using the method below.
+
+### Inspect the unsigned Central artifacts
+
+Run this additional check for a Central candidate after normal qualification. Start in a clean, disposable checkout with JDK 21. For a rehearsal of `0.2.0`, replace `0.2.0-SNAPSHOT` in the parent version and all reactor parent references in that checkout only. Set the parent SCM tag to `v0.2.0`. Leave historical fixtures and the separate spike untouched. For a real candidate, check the committed version and tag without rewriting them.
+
+The [Maven workflow](../.github/workflows/build.yml) rehearses these steps in a separate job. Use a new empty repository outside the checkout. The first command also caches the Maven Help Plugin for the offline POM checks. Stop on any failure.
+
+**Linux or macOS**
+
+```bash
+version=0.2.0
+repo="$(mktemp -d)"
+./mvnw -B -ntp "-Dmaven.repo.local=$repo" -Pcentral-release org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom -Doutput=target/effective-pom.xml
+java scripts/CheckArtifacts.java --coordinates target/effective-pom.xml
+./mvnw -B -ntp "-Dmaven.repo.local=$repo" -Pcentral-release -pl :spancase-parent,:spancase-core,:spancase-langchain4j,:spancase-junit-jupiter clean install
+java "-Dmaven.repo.local=$repo" scripts/CheckArtifacts.java --release "$version"
+```
+
+**Windows PowerShell**
+
+```powershell
+$version = '0.2.0'
+$repo = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
+.\mvnw.cmd -B -ntp "-Dmaven.repo.local=$repo" -Pcentral-release org.apache.maven.plugins:maven-help-plugin:3.6.0:effective-pom "-Doutput=target/effective-pom.xml"
+java scripts/CheckArtifacts.java --coordinates target/effective-pom.xml
+.\mvnw.cmd -B -ntp "-Dmaven.repo.local=$repo" -Pcentral-release -pl ':spancase-parent,:spancase-core,:spancase-langchain4j,:spancase-junit-jupiter' clean install
+java "-Dmaven.repo.local=$repo" scripts/CheckArtifacts.java --release $version
+```
+
+Expect **13 primary files** under `dev/spancase`. The parent contributes one POM. Each library contributes a POM, binary JAR, `-sources.jar` and `-javadoc.jar`. Only the libraries activate the [Source](https://maven.apache.org/plugins/maven-source-plugin/jar-no-fork-mojo.html) and [Javadoc](https://maven.apache.org/plugins/maven-javadoc-plugin/jar-mojo.html) executions. Examples stay outside the release selection.
+
+The [checker](../scripts/CheckArtifacts.java) compares the installed files with the build and checks binary metadata. Each sources JAR must contain every Java file under its module's `src/main/java` with identical, non-empty contents. Javadoc files must match the generated files under `target/reports/apidocs`. The checker follows the JDK 21 overview or redirect to the package summary and verifies links from there and the class index to `Contracts`, `LangChain4jCapture` or `SpanCaseExtension`.
+
+The checker asks Maven to resolve each installed POM offline with `-N` outside the reactor. Review the effective models under `target/release-check/` for inherited [Central metadata](https://central.sonatype.org/publish/requirements/), dependency versions and the proposed SCM tag.
+
+To check the failure path, temporarily move `dev/spancase/spancase-core/0.2.0/spancase-core-0.2.0-sources.jar` out of the disposable repository. Repeat the last command. Expect a non-zero exit naming the missing file. Restore it and check all 13 files again.
+
+The [archive regression tests](../scripts/TestArtifactContents.java) run in the release job. They damage temporary copies of the JARs to check for missing or altered sources, broken Javadoc navigation and modified documentation assets. To repeat the tests locally after the build, run these commands in either shell for the rehearsed version.
+
+```sh
+javac -d target/release-tests scripts/CheckArtifacts.java scripts/TestArtifactContents.java
+java -cp target/release-tests TestArtifactContents 0.2.0
+```
+
+This local rehearsal creates no Git tag, signs no files and uploads nothing.
 
 ## 3. Publish after approval
 
