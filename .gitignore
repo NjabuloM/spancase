@@ -3,6 +3,17 @@
 /spancase-*/target/
 /examples/*/target/
 
+# Local signing, recovery and publishing material belongs outside the checkout.
+.gnupg/
+private-keys-v1.d/
+openpgp-revocs.d/
+*.asc
+*.gpg
+*.kbx
+*.rev
+settings.xml
+settings-security.xml
+
 # Documentation dependencies and generated files
 /website/node_modules/
 /website/.staging/

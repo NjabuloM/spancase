@@ -173,6 +173,24 @@
                         </execution>
                     </executions>
                 </plugin>
+                <plugin>
+                    <artifactId>maven-gpg-plugin</artifactId>
+                    <version>3.2.8</version>
+                    <configuration>
+                        <bestPractices>true</bestPractices>
+                        <useAgent>true</useAgent>
+                        <keyname>${env.SPANCASE_SIGNING_FINGERPRINT}</keyname>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <id>sign-release-files</id>
+                            <phase>verify</phase>
+                            <goals>
+                                <goal>sign</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
@@ -220,4 +238,51 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>central-release</id>
+            <properties>
+                <!-- REL-03 permits only local rehearsals. No Central deployment. -->
+                <maven.deploy.skip>true</maven.deploy.skip>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>require-release-signer</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <requireReleaseVersion/>
+                                        <requireEnvironmentVariable>
+                                            <variableName>SPANCASE_SIGNING_PURPOSE</variableName>
+                                            <regex>^rehearsal$</regex>
+                                        </requireEnvironmentVariable>
+                                        <requireEnvironmentVariable>
+                                            <variableName>GNUPGHOME</variableName>
+                                            <regex>.+</regex>
+                                        </requireEnvironmentVariable>
+                                        <requireEnvironmentVariable>
+                                            <variableName>SPANCASE_SIGNING_FINGERPRINT</variableName>
+                                            <regex>^[0-9A-F]{40}$</regex>
+                                        </requireEnvironmentVariable>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <!-- Each publishable library opts in separately. -->
+                        <inherited>false</inherited>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
