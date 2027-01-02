@@ -13,7 +13,9 @@
     "docs:preview": "node scripts/preview.mjs",
     "docs:check": "node --test scripts/release.test.mjs scripts/search-accessibility.test.mjs && node scripts/preview.mjs --check",
     "docs:demo": "node scripts/preview.mjs --demo",
-    "docs:search": "node scripts/preview.mjs --search"
+    "docs:search": "node scripts/preview.mjs --search",
+    "docs:pages": "node scripts/preview.mjs --pages",
+    "docs:live": "node scripts/pages.mjs --live"
   },
   "devDependencies": {
     "parse5": "8.1.1",

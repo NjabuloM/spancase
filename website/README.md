@@ -27,7 +27,7 @@ npm ci
 npm run docs:dev
 ```
 
-Open [the development server](http://127.0.0.1:5173/spancase/) or use the URL
+Open [the development server](http://127.0.0.1:5173/) or use the URL
 printed in the terminal if the port is busy. Edit [the homepage](src/index.md),
 [getting started](src/guide/getting-started.md) or an included guide such as
 [offline replay](../docs/deterministic-replay.md). Check the live update.
@@ -91,36 +91,39 @@ npm run docs:preview
 
 The build writes static HTML and assets to `.vitepress/dist/`. Preview serves
 the last build. Rebuild after edits or a change of base path. Keep the same
-`DOCS_BASE` for the build and preview. The [configuration](.vitepress/config.mjs)
-defaults to the GitHub Pages project path.
+`DOCS_URL` for the build and preview. The [configuration](.vitepress/config.mjs)
+defaults to the root of `https://spancase.dev/`.
 
 | Base | Home | Nested guide | Local asset |
 |---|---|---|---|
-| Default | [/spancase/](http://127.0.0.1:4173/spancase/) | [Getting started](http://127.0.0.1:4173/spancase/guide/getting-started.html) | [Logo](http://127.0.0.1:4173/spancase/mark.svg) |
-| Root | [/](http://127.0.0.1:4173/) | [Getting started](http://127.0.0.1:4173/guide/getting-started.html) | [Logo](http://127.0.0.1:4173/mark.svg) |
+| Default | [/](http://127.0.0.1:4173/) | [Getting started](http://127.0.0.1:4173/guide/getting-started.html) | [Logo](http://127.0.0.1:4173/mark.svg) |
+| Project path | [/spancase/](http://127.0.0.1:4173/spancase/) | [Getting started](http://127.0.0.1:4173/spancase/guide/getting-started.html) | [Logo](http://127.0.0.1:4173/spancase/mark.svg) |
 
-To preview the root path, stop the server and run the commands for your shell.
+To test the GitHub Pages project path, stop the server and run the commands for your shell.
 
 **Linux or macOS**
 
 ```sh
-DOCS_BASE=/ npm run docs:build
-DOCS_BASE=/ npm run docs:preview
+DOCS_URL=https://njabulom.github.io/spancase/ npm run docs:build
+DOCS_URL=https://njabulom.github.io/spancase/ npm run docs:preview
+# After stopping the preview
+DOCS_URL=https://njabulom.github.io/spancase/ npm run docs:check
 ```
 
 **Windows PowerShell**
 
 ```powershell
-$env:DOCS_BASE = '/'
+$env:DOCS_URL = 'https://njabulom.github.io/spancase/'
 npm.cmd run docs:build
 npm.cmd run docs:preview
-# After stopping the server, restore the default for the next build.
-Remove-Item Env:DOCS_BASE
+# After stopping the preview
+npm.cmd run docs:check
+Remove-Item Env:DOCS_URL
 ```
 
 Open the guide directly and refresh it. Check the logo and the link back home.
 Stop the preview and run `npm run docs:check` to repeat the automated CI checks
-on port 4173. Set `DOCS_BASE=/` for that command if you built the root version.
+on port 4173. Use the same `DOCS_URL` as the build.
 The check verifies that the answer passes, the `one-lookup` contract fails
 and the explanation includes `TOO_MANY_CALLS`. It swaps the two badges in
 an in-memory copy of the rendered homepage and checks that verification fails.
@@ -203,7 +206,7 @@ and [template checks](scripts/search-accessibility.test.mjs), then repeat
 the keyboard checks and inspect the accessibility tree with the dialog open.
 
 The [publication settings](.vitepress/discovery.mjs) default to
-`https://njabulom.github.io/spancase/` as the planned production address.
+`https://spancase.dev/` as the production address.
 To change hosts, set `DOCS_URL` to the complete approved HTTPS site URL
 including the trailing slash. Leave `DOCS_BASE` unset unless testing a path
 override. Routing, canonical links, social previews and the sitemap share
@@ -211,14 +214,17 @@ the same prefix. Use the same settings for the build, preview and checks.
 
 Preview builds include `noindex` and omit the sitemap. To rehearse the
 production build locally, set the flag for the following commands in a
-fresh shell. On PowerShell use `$env:DOCS_PRODUCTION = 'true'` and `npm.cmd`.
+fresh shell. On PowerShell use `$env:DOCS_URL = 'https://spancase.dev/'`,
+`$env:DOCS_PRODUCTION = 'true'` and `npm.cmd`.
 
 ```sh
+export DOCS_URL=https://spancase.dev/
 export DOCS_PRODUCTION=true
 npm run docs:build
 npm run docs:check
 npm run docs:demo
 npm run docs:search
+npm run docs:pages
 ```
 
 Close that shell before building another preview. Only production builds
@@ -256,12 +262,21 @@ examples into a plain-text editor and check the results in greyscale.
 
 The [documentation workflow](../.github/workflows/docs.yml) runs on every pull
 request and push to `main`. It installs from `package-lock.json`, checks an
-unindexed preview, tests the root path and builds the configured production
-site last. Only a successful push build
+unindexed preview, tests the GitHub Pages project path and builds the
+production site at the custom domain root last. Only a successful push build
 on `main` uploads `.vitepress/dist/` for Pages. Pull requests have read-only
 repository access and skip the upload and deployment. CI checks out the
 full history so the stable tag is available even on pull requests.
 
-The deployment job is disabled until DOC-08. Only that job requests Pages and
-identity token write permissions. No Pages configuration is needed for preview.
+Run `npm run docs:pages` on a production preview with Chrome to check direct
+visits, refreshes and 404 recovery. A separate preview page resets one
+stylesheet connection and checks that the monitor identifies the failed URL.
+This fault is never injected against the live site.
+In CI, the production HTML carries the commit SHA so the same checks can
+detect a stale deployment. No Pages configuration is needed for preview.
+
+The [Pages operator guide](deployment.md) covers launch, verification,
+rollback and domain changes. Leave `DOCS_PAGES_ENABLED` off until DOC-09
+preflight passes. Only the deployment job requests Pages and identity token
+write permissions. The live smoke check runs separately with read-only access.
 Keep dependencies, `.staging/`, VitePress cache and build output out of Git.

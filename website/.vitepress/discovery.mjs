@@ -1,7 +1,7 @@
 import { pages, stable } from './catalog.mjs'
 
 // One public address drives routing, canonical links, social cards and the sitemap.
-export const site = new URL(process.env.DOCS_URL ?? 'https://njabulom.github.io/spancase/')
+export const site = new URL(process.env.DOCS_URL ?? 'https://spancase.dev/')
 if (site.protocol !== 'https:' || site.username || site.password || site.search || site.hash) {
   throw new Error('DOCS_URL must be a public HTTPS site URL without credentials, query or fragment.')
 }
@@ -9,6 +9,8 @@ const base = process.env.DOCS_BASE ?? site.pathname
 if (!['/spancase/', '/'].includes(base)) throw new Error('DOCS_BASE must be /spancase/ or /')
 site.pathname = base
 export const production = process.env.DOCS_PRODUCTION === 'true'
+export const revision = process.env.DOCS_REVISION
+if (revision !== undefined && !/^[0-9a-f]{40}$/.test(revision)) throw new Error('Expected a full DOCS_REVISION')
 const noindex = ['meta', { name: 'robots', content: 'noindex' }]
 
 // Keep site copy out of the repository guides. Site-owned pages can use front matter.
@@ -41,6 +43,7 @@ export const discovery = {
   base: site.pathname,
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${site.pathname}mark.svg` }],
+    ...(production && revision ? [['meta', { name: 'spancase-revision', content: revision }]] : []),
     ...(production ? [] : [noindex])
   ],
   transformPageData(page) {
