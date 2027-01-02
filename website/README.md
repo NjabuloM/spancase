@@ -198,7 +198,7 @@ offline, checks the first three results for `replay`, `TOO_MANY_CALLS`,
 result. At 375 px it checks that Enter on **Close search** dismisses the dialog
 and restores focus without navigating. Enter in the search field opens the selected result.
 
-When upgrading VitePress, review the [search template adjustments](.vitepress/search-accessibility.mjs)
+When upgrading VitePress, review the [home, menu and search template adjustments](.vitepress/search-accessibility.mjs)
 for the dialog, labels and keyboard selection. The build reports the component,
 pattern and match count if the upstream markup changes. Inspect that component
 and remove any fixes VitePress now provides. Update the remaining patterns
@@ -220,11 +220,7 @@ fresh shell. On PowerShell use `$env:DOCS_URL = 'https://spancase.dev/'`,
 ```sh
 export DOCS_URL=https://spancase.dev/
 export DOCS_PRODUCTION=true
-npm run docs:build
-npm run docs:check
-npm run docs:demo
-npm run docs:search
-npm run docs:pages
+npm run docs:preflight
 ```
 
 Close that shell before building another preview. Only production builds
@@ -235,6 +231,66 @@ from the local preview. They require no live domain or external service.
 For site-owned Markdown, set `title` and `description` in front matter as
 needed. Repository guides use their first heading and the description for
 their route in the publication settings. Keep each description distinct.
+
+The preflight builds the site and runs the static, demo, search, Pages and
+[accessibility checks](scripts/accessibility.mjs). Use `npm run docs:accessibility`
+to repeat just the last check. It runs Chrome and axe-core on the homepage
+and demo, quick start, JUnit guide and contracts table at 320, 768 and 1440
+CSS pixels in light and dark themes. Serious or critical findings fail the
+build. Review other findings and compare the rendered pages with
+[WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/), including at 200% browser zoom.
+Verify keyboard focus, labels, contrast, announcements, reduced motion and
+horizontal scrolling. Only wide code or tables should need horizontal scrolling.
+
+Full-page mobile and desktop screenshots are written to `audit/` outside
+the site. The Documentation run retains the production preview screenshots
+as a separate artifact for 14 days. See [the preflight record](preflight.md)
+for scope and limitations.
+
+## Manual launch checks
+
+Keep `DOCS_PAGES_ENABLED=false` until both checks below have genuine,
+anonymised observations and the preflight is approved. Run them on the same
+reviewed commit. Use `npm run docs:preview` after production preflight.
+Record only observations, platform versions and a commit SHA. Omit names,
+account details, local paths and raw transcripts.
+
+### Screen reader
+
+- [ ] With a screen reader running, reach the homepage scenario group by
+  keyboard. Select **Correct lookup**, then **Duplicate lookup**.
+- [ ] Record what was actually spoken after the switch and where focus stayed.
+  Check whether the listener can distinguish the answer result from the
+  one-call rule, find the extra call and reach the guide.
+- [ ] Repeat with reduced motion enabled. Record missing, repeated or
+  misleading speech and any navigation difficulty.
+
+```text
+Commit / date / preview URL
+OS / browser / screen reader and versions
+Spoken result and focus after the switch
+Extra call, rule and guide reachable
+Reduced-motion observations
+Outcome / blockers / fix and retest
+```
+
+### First-time reader
+
+- [ ] Ask someone unfamiliar with SpanCase to follow **Get started** from
+  a fresh directory, using the guide alone. Let them choose their shell.
+- [ ] Observe the initial run, duplicate lookup and repair. Ask which check
+  failed, why the other test passed and how a diff differs from a failed rule.
+- [ ] Record any help needed. Revise unclear instructions and repeat the
+  affected steps before signing off.
+
+```text
+Commit / date / preview URL
+OS / shell / JDK / example tag
+Observed test counts before, during and after the edit
+Reader’s explanation of the failed rule, passing test and diff
+Unclear steps / assistance given
+Outcome / guide change and retest
+```
 
 ## Use the theme
 
@@ -265,7 +321,7 @@ request and push to `main`. It installs from `package-lock.json`, checks an
 unindexed preview, tests the GitHub Pages project path and builds the
 production site at the custom domain root last. Only a successful push build
 on `main` uploads `.vitepress/dist/` for Pages. Pull requests have read-only
-repository access and skip the upload and deployment. CI checks out the
+repository access and skip Pages upload and deployment. CI checks out the
 full history so the stable tag is available even on pull requests.
 
 Run `npm run docs:pages` on a production preview with Chrome to check direct

@@ -161,6 +161,11 @@ in the successful run.
 <ContractResult status="NOT_EVALUATED" /> Required evidence was unavailable, for example a redacted argument.
 :::
 
+**A diff describes a change. A contract decides whether a rule passed.**
+The revised prompt changed two requests without breaking a rule. The duplicate
+lookup returned the same name but broke the one-call rule. See
+[comparing runs](../../../docs/behavioral-diff.md) for how to read both results.
+
 ## Troubleshooting
 
 - **Wrong Java version.** Run `./mvnw -version` or `.\mvnw.cmd -version`.

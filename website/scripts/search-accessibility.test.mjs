@@ -5,6 +5,8 @@ import { searchAccessibility } from '../.vitepress/search-accessibility.mjs'
 
 // Simulate upstream edits in memory, using the same pinned components as the build.
 for (const [component, before, after, expected] of [
+  ['VPHome', 'class="VPHome"', 'class="Home"', 0],
+  ['VPNav', 'class="VPNav"', 'class="Nav"', 0],
   ['VPNavBarSearchButton', ':aria-label=', ':title=', 0],
   ['VPLocalSearchBox', 'role="button"', 'role="dialog"', 0],
   ['VPLocalSearchBox', 'class="back-button"', 'class="close-button"', 0],

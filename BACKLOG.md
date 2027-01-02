@@ -506,7 +506,7 @@ As a developer arriving from a search engine, social post or test failure, I wan
 
 ### DOC-08 — Configure GitHub Pages, HTTPS and production deployment
 
-**Status: In progress.** The [production address](website/deployment.md) is `https://spancase.dev/`. GitHub verified the domain and approved the certificate. Keep `DOCS_PAGES_ENABLED=false` until DOC-09 preflight passes and Pages enforces HTTPS. First deployment, live verification and repository links remain pending.
+**Status: In progress.** The [production address](website/deployment.md) is `https://spancase.dev/`. GitHub verified the domain, approved the certificate and enforces HTTPS. Keep `DOCS_PAGES_ENABLED=false` until DOC-09 preflight passes. First deployment, live verification and repository links remain pending.
 
 As a maintainer, I want a repeatable deployment with a stable HTTPS address and a recovery procedure so that publishing documentation is safe and reversible.
 
@@ -534,6 +534,8 @@ As a maintainer, I want a repeatable deployment with a stable HTTPS address and 
 
 ### DOC-09 — Validate accessibility, mobile layouts and the release workflow
 
+**Status: In progress.** The [automated preflight](website/preflight.md) passed on both base paths. Keep `DOCS_PAGES_ENABLED=false` until the [manual checks](website/README.md#manual-launch-checks) have genuine screen-reader and first-time reader observations and preflight is approved. Live verification follows deployment.
+
 As a developer using a phone, keyboard or assistive technology, I want to complete the walkthrough and understand failures so that I can evaluate SpanCase on my preferred device.
 
 **Depends on:** DOC-01 through DOC-07. The live smoke check also needs the DOC-08 deployment.
@@ -542,10 +544,10 @@ As a developer using a phone, keyboard or assistive technology, I want to comple
 
 **Acceptance criteria**
 
-- [ ] Test the homepage, quick start, interactive demo, a code-heavy guide and a long table at 320, 768 and 1440 CSS pixels in both themes. At 200% browser zoom, essential content and controls remain reachable. Only wide code and table containers may scroll horizontally.
-- [ ] With the keyboard alone, reach the main content, navigate the mobile menu, search, change themes, switch scenarios, copy a command and follow the next guide. Focus is visible and returns to the trigger after closing a dialog. No keyboard traps occur.
+- [x] Test the homepage, quick start, interactive demo, a code-heavy guide and a long table at 320, 768 and 1440 CSS pixels in both themes. At 200% browser zoom, essential content and controls remain reachable. Only wide code and table containers may scroll horizontally.
+- [x] With the keyboard alone, reach the main content, navigate the mobile menu, search, change themes, switch scenarios, copy a command and follow the next guide. Focus is visible and returns to the trigger after closing a dialog. No keyboard traps occur.
 - [ ] Check heading hierarchy, image alternatives, control labels, text contrast and status announcements against applicable WCAG 2.2 AA criteria. Verify the duplicate-call failure using a screen reader and test reduced-motion preferences. Record any limitations of the audit.
-- [ ] Automated checks fail on a broken internal route, missing anchor or asset, a failed demo scenario, or a serious or critical accessibility finding on the representative pages. Verify the built output under both supported base paths.
+- [x] Automated checks fail on a broken internal route, missing anchor or asset, a failed demo scenario, or a serious or critical accessibility finding on the representative pages. Verify the built output under both supported base paths.
 - [ ] A reader unfamiliar with SpanCase can follow the quick start from a clean checkout, reproduce and fix the duplicate call, and explain the difference between a diff and a failed rule. Record any unclear step and revise the guide.
 - [ ] After deployment, repeat the essential navigation, search, demo, installation-link and HTTPS checks on the public site. Document the tested commit, URL and outstanding issues.
 

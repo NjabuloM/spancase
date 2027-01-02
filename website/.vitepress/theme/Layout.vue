@@ -11,10 +11,10 @@ const { page } = useData()
 <template>
   <Layout>
     <template #doc-before>
-      <div class="sc-meta">
+      <nav class="sc-meta" aria-label="Release and page source">
         <a :href="release">Stable {{ tag }}</a>
         <a :href="sourceUrl(pages.get(page.relativePath))">Page source</a>
-      </div>
+      </nav>
       <details class="sc-browse">
         <summary>Browse documentation</summary>
         <div v-for="group in sidebar" :key="group.text">

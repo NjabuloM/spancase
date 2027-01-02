@@ -14,10 +14,13 @@
     "docs:check": "node --test scripts/release.test.mjs scripts/search-accessibility.test.mjs && node scripts/preview.mjs --check",
     "docs:demo": "node scripts/preview.mjs --demo",
     "docs:search": "node scripts/preview.mjs --search",
+    "docs:preflight": "npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search && npm run docs:pages && npm run docs:accessibility",
+    "docs:accessibility": "node scripts/preview.mjs --accessibility",
     "docs:pages": "node scripts/preview.mjs --pages",
     "docs:live": "node scripts/pages.mjs --live"
   },
   "devDependencies": {
+    "axe-core": "4.14.1",
     "parse5": "8.1.1",
     "playwright-core": "1.66.1",
     "vite": "6.4.6",
