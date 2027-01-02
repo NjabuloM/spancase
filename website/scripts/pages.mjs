@@ -13,25 +13,54 @@ async function checkRedirect(url) {
   assert.equal(result.headers.get('location'), url.href, `Redirect changed the host or path for ${http}`)
 }
 
+function monitorPage(page, live) {
+  const problems = new Set()
+  page.on('pageerror', error => problems.add(error.message))
+  page.on('console', message => {
+    if (/mixed content/i.test(message.text())) problems.add(message.text())
+  })
+  page.on('request', request => {
+    if (live && request.url().startsWith('http:')) problems.add(request.url())
+  })
+  page.on('requestfailed', request => {
+    if (request.resourceType() === 'document') return // Navigation is checked directly.
+    const reason = request.failure()?.errorText ?? 'Request failed'
+    // Chrome cancels speculative VitePress downloads when we leave a guide.
+    if (reason === 'net::ERR_ABORTED' && request.headers()['sec-purpose'] === 'prefetch') return
+    problems.add(`${reason} ${request.url()}`)
+  })
+  page.on('response', response => {
+    if (!response.ok() && response.status() >= 400 && response.request().resourceType() !== 'document') {
+      problems.add(`${response.status()} ${response.url()}`)
+    }
+  })
+  return function checkResources() {
+    assert.deepEqual([...problems], [], 'Page errors, mixed content or failed resources')
+  }
+}
+
+// Exercise a failure with no HTTP response against the local build only.
+async function checkStylesheetFailure(browser, home) {
+  const page = await browser.newPage()
+  const check = monitorPage(page, false)
+  let stylesheet
+  await page.route('**/*.css', route => {
+    stylesheet = route.request().url()
+    return route.abort('connectionreset')
+  }, { times: 1 })
+  await page.goto(home.href)
+  assert.ok(stylesheet, 'Expected a stylesheet request to abort')
+  assert.throws(check, { code: 'ERR_ASSERTION', actual: [`net::ERR_CONNECTION_RESET ${stylesheet}`] })
+  console.log('Rejected a stylesheet connection reset without an HTTP response')
+}
+
 export async function checkPagesDeployment(home) {
   const live = home.protocol === 'https:'
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
     const page = await browser.newPage()
     page.setDefaultTimeout(10000)
-    const problems = new Set()
-    page.on('pageerror', error => problems.add(error.message))
-    page.on('console', message => {
-      if (/mixed content/i.test(message.text())) problems.add(message.text())
-    })
-    page.on('request', request => {
-      if (live && request.url().startsWith('http:')) problems.add(request.url())
-    })
-    page.on('response', response => {
-      if (!response.ok() && response.status() >= 400 && response.request().resourceType() !== 'document') {
-        problems.add(`${response.status()} ${response.url()}`)
-      }
-    })
+    const checkResources = monitorPage(page, live)
     for (const route of routes) {
       const url = new URL(route, home)
       if (live) await checkRedirect(url)
@@ -55,8 +84,9 @@ export async function checkPagesDeployment(home) {
     await back.click()
     await page.locator('.VPHero').waitFor()
     assert.equal(page.url(), home.href)
-    assert.deepEqual([...problems], [], 'Page errors, mixed content or missing resources')
+    checkResources()
     console.log(`Verified HTTP 404 and recovery to ${home} for ${revision ?? 'local preview'}`)
+    if (!live) await checkStylesheetFailure(browser, home)
   } finally {
     await browser.close()
   }

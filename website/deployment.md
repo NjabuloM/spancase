@@ -40,18 +40,23 @@ A build alone cannot establish a recovery point.
 3. Follow the [workflow](../.github/workflows/docs.yml). The build checks the
    preview and both production paths, building the configured address last.
    Only successful upstream pushes to `main` upload that directory. The
-   serialized deploy job checks the current branch head, address, publishing
-   source and HTTPS setting. It deploys the named artifact from the same run
-   without checking out the repository or rebuilding. Only this job can write
-   Pages and request an identity token.
+   deploy job checks the current branch head, address, publishing source and
+   HTTPS setting. It deploys the named artifact from the same run without
+   checking out the repository or rebuilding. Only this job can write Pages
+   and request an identity token. Pushes to `main` share a workflow concurrency
+   group through the end of **smoke**. A newer push can replace a pending run
+   but cannot interrupt the active run or deploy during its live checks.
+   Pull requests run independently.
 4. Compare the deployment summary's commit, run attempt and URL with
    [Pages history](https://github.com/NjabuloM/spancase/deployments/github-pages).
    The read-only **smoke** job runs [the browser checks](scripts/pages.mjs)
    with certificate validation on. It requires HTTP to redirect to the same
    HTTPS host and path, the correct revision and canonical links, working
    direct visits and reloads, and a 404 with a working link home. It checks
-   for mixed content and resource failures. It allows three attempts for
-   propagation. A smoke failure can leave a broken site live.
+   for mixed content, HTTP errors and requests that failed before receiving
+   a response. It ignores Chrome's cancellation of speculative prefetches
+   during navigation. It allows three attempts for propagation. A smoke
+   failure can leave a broken site live.
 5. Complete the DOC-09 live checks for search, the demo and installation.
    After they pass, add the verified homepage and
    `guide/getting-started.html` links to the root README and update the

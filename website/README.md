@@ -269,9 +269,11 @@ repository access and skip the upload and deployment. CI checks out the
 full history so the stable tag is available even on pull requests.
 
 Run `npm run docs:pages` on a production preview with Chrome to check direct
-visits, refreshes and 404 recovery. In CI, the production HTML carries the
-commit SHA so the same checks can detect a stale deployment. No Pages
-configuration is needed for preview.
+visits, refreshes and 404 recovery. A separate preview page resets one
+stylesheet connection and checks that the monitor identifies the failed URL.
+This fault is never injected against the live site.
+In CI, the production HTML carries the commit SHA so the same checks can
+detect a stale deployment. No Pages configuration is needed for preview.
 
 The [Pages operator guide](deployment.md) covers launch, verification,
 rollback and domain changes. Leave `DOCS_PAGES_ENABLED` off until DOC-09

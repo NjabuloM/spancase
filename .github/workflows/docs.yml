@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
 
+# Hold the production slot through live verification. Each PR run has its own slot.
+concurrency:
+  group: docs-pages-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -63,9 +68,6 @@ jobs:
       github.repository == 'NjabuloM/spancase' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       vars.DOCS_PAGES_ENABLED == 'true'
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       pages: write
