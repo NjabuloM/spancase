@@ -9,6 +9,8 @@ permissions:
   contents: read
 
 env:
+  DOCS_URL: https://spancase.dev/
+  DOCS_PRODUCTION: 'true'
   DOCS_REVISION: ${{ github.sha }}
 
 jobs:
@@ -33,15 +35,14 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - run: npm ci
       - name: Check that previews stay out of search indexes
-        run: npm run docs:build && npm run docs:check
-      - name: Check a root deployment
         env:
-          DOCS_BASE: /
-          DOCS_PRODUCTION: 'true'
+          DOCS_PRODUCTION: 'false'
+        run: npm run docs:build && npm run docs:check
+      - name: Check the GitHub Pages project path
+        env:
+          DOCS_URL: https://njabulom.github.io/spancase/
         run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search && npm run docs:pages
       - name: Build and check the configured production site
-        env:
-          DOCS_PRODUCTION: 'true'
         run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search && npm run docs:pages
       - name: Read the configured Pages address
         id: target

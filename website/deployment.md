@@ -2,13 +2,19 @@
 
 ## Current state
 
-On 2027-01-02, [Pages settings](https://github.com/NjabuloM/spancase/settings/pages)
-reported `https://njabulom.github.io/spancase/`, GitHub Actions as the
-source, HTTPS enforcement on and no custom domain. The `github-pages`
-environment allows only the `main` branch. The repository Actions variable
-`DOCS_PAGES_ENABLED` is `false` pending DOC-09 preflight.
+The production address is `https://spancase.dev/`. On 2027-01-02 GitHub
+[Pages settings](https://github.com/NjabuloM/spancase/settings/pages)
+reported the custom domain as verified and its certificate as approved.
+GitHub Actions is the publishing source and the `github-pages` environment
+allows only the `main` branch.
 
-**Last known good public deployment** — None yet. The project URL is configured.
+**Launch is blocked.** The repository variable `DOCS_PAGES_ENABLED` is
+`false` pending DOC-09 preflight. Pages currently reports
+`http://spancase.dev/` with **Enforce HTTPS** off. The deployment check
+requires HTTPS enforcement and an exact match with the production address.
+Keep the switch off until both prerequisites pass.
+
+**Last known good public deployment** — None yet.
 The first successful deployment and live checks will establish the recovery
 point. Record the commit, run and attempt, date, URL and smoke result here
 after launch. For subsequent releases use the latest successful
@@ -23,8 +29,10 @@ A build alone cannot establish a recovery point.
    passes on the candidate. Rehearse recovery as described below. Check the
    [environment](https://github.com/NjabuloM/spancase/settings/environments)
    permits only the `main` branch, with no tag rules. In Pages settings,
-   select GitHub Actions and enforce HTTPS. Confirm the full address matches
-   [the site configuration](.vitepress/discovery.mjs).
+   confirm GitHub Actions is selected. After approval, enable **Enforce HTTPS**
+   and confirm the Pages API returns `https_enforced: true` and
+   `html_url: https://spancase.dev/`. The [workflow](../.github/workflows/docs.yml)
+   and [site configuration](.vitepress/discovery.mjs) must agree.
 2. After approval, set the repository variable `DOCS_PAGES_ENABLED` to
    `true`. Changing the variable alone starts no build. Merge the reviewed
    launch PR into `main`. For later deployments merge a reviewed change
@@ -55,7 +63,8 @@ check out the deployed commit and run the following in Bash.
 ```bash
 npm ci
 export DOCS_REVISION="$(git rev-parse HEAD)"
-export DOCS_LIVE_URL=https://njabulom.github.io/spancase/
+export DOCS_URL=https://spancase.dev/
+export DOCS_LIVE_URL="$DOCS_URL"
 npm run docs:live
 ```
 
@@ -68,6 +77,7 @@ The temporary rename affects a generated preview file only.
 
 ```bash
 set -eu
+export DOCS_URL=https://spancase.dev/
 export DOCS_PRODUCTION=true
 export DOCS_REVISION="$(git rev-parse HEAD)"
 npm run docs:build
@@ -83,7 +93,7 @@ npm run docs:pages
 ```
 
 Check that the failing run identified a 404 for the replay guide. On
-2027-01-02 the local project preview rejected the missing guide, then passed
+2027-01-02 the local project-path preview rejected the missing guide, then passed
 after restoration. Direct visits and reloads of the homepage, quick start and
 replay guide passed on both bases. An intentional missing URL returned 404
 and the recovery link reached the correct homepage on each base. A mismatched
@@ -107,22 +117,22 @@ tests. Public TLS and redirects still need live verification.
 
 ## Custom domain and DNS recovery
 
-`spancase.dev` is deferred. Maven namespace verification is independent of
-[GitHub domain verification](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages).
-Before migrating, confirm registrar access, ownership, DNS control and the
-approved canonical host. Save the existing records and TTLs privately.
-Verify the domain in GitHub and retain the verification record. Pause
-deployment and test the root build with `DOCS_URL=https://spancase.dev/`.
-Update the shared site URL in a reviewed PR. Keep both base paths under test.
+Keep the [GitHub domain verification](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages)
+record and monitor registrar access, DNS and certificate renewal. Keep
+registrar credentials and a copy of known good records and TTLs private.
+Before launch, confirm the apex host resolves to Pages, check the certificate
+and HTTP redirect, and verify the root path is canonical.
 
-Add the verified custom domain in Pages **before** directing traffic to it.
-Follow [GitHub's DNS instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)
-for the selected host. Avoid wildcards. Wait for DNS and certificate readiness,
-enforce HTTPS and verify the canonical host, redirects and root paths before
-announcing the change. Keep registrar credentials outside Actions.
+For a domain change, pause deployment and verify ownership of the replacement
+host. Add it in Pages before directing traffic to it. Follow
+[GitHub's DNS instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)
+and avoid wildcards. Update the workflow's `DOCS_URL` and the local default
+in a reviewed PR. Check both base paths and wait for DNS, certificate and
+HTTPS enforcement checks before resuming.
 
-If migration fails, pause deployments, restore the saved web records or remove
-Pages targets and confirm propagation before detaching the domain from Pages.
-Preserve unrelated DNS records. Restore the project URL and `/spancase/`
-base through review, confirm the Pages address and HTTPS, then redeploy and
-repeat the live checks. A Git revert alone cannot restore DNS.
+To return to the project address, keep deployments paused. Restore the
+saved web records or remove Pages targets and confirm propagation before
+detaching the domain from Pages. Preserve unrelated DNS records. Restore
+`https://njabulom.github.io/spancase/` as the production URL through review,
+retain a separate root-path check and confirm the Pages address and HTTPS.
+Redeploy and repeat the live checks. A Git revert alone cannot restore DNS.

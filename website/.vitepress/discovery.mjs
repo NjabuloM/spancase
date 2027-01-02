@@ -1,7 +1,7 @@
 import { pages, stable } from './catalog.mjs'
 
 // One public address drives routing, canonical links, social cards and the sitemap.
-export const site = new URL(process.env.DOCS_URL ?? 'https://njabulom.github.io/spancase/')
+export const site = new URL(process.env.DOCS_URL ?? 'https://spancase.dev/')
 if (site.protocol !== 'https:' || site.username || site.password || site.search || site.hash) {
   throw new Error('DOCS_URL must be a public HTTPS site URL without credentials, query or fragment.')
 }

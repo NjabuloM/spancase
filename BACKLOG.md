@@ -506,7 +506,7 @@ As a developer arriving from a search engine, social post or test failure, I wan
 
 ### DOC-08 — Configure GitHub Pages, HTTPS and production deployment
 
-**Status: In progress.** [Pages configuration and preview recovery](website/deployment.md) verified on 2027-01-02. Keep `DOCS_PAGES_ENABLED=false` until DOC-09 preflight passes. First deployment, live verification and repository links remain pending.
+**Status: In progress.** The [production address](website/deployment.md) is `https://spancase.dev/`. GitHub verified the domain and approved the certificate. Keep `DOCS_PAGES_ENABLED=false` until DOC-09 preflight passes and Pages enforces HTTPS. First deployment, live verification and repository links remain pending.
 
 As a maintainer, I want a repeatable deployment with a stable HTTPS address and a recovery procedure so that publishing documentation is safe and reversible.
 
