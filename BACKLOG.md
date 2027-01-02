@@ -300,7 +300,7 @@ As a maintainer, I want a release checklist and compatibility statement so that 
 
 ### DOC-01 — Initialise the documentation site and deployment pipeline
 
-**Status: Complete.** See the [contributor instructions](website/README.md) and [documentation workflow](.github/workflows/docs.yml). Public deployment remains disabled until DOC-08.
+**Status: Complete.** See the [contributor instructions](website/README.md) and [documentation workflow](.github/workflows/docs.yml). The [Pages launch switch](website/deployment.md) remains off until DOC-09 preflight.
 
 As a contributor, I want a reproducible local preview and a pull request build so that I can change documentation without breaking the site or the Java build.
 
@@ -506,6 +506,8 @@ As a developer arriving from a search engine, social post or test failure, I wan
 
 ### DOC-08 — Configure GitHub Pages, HTTPS and production deployment
 
+**Status: In progress.** [Pages configuration and preview recovery](website/deployment.md) verified on 2027-01-02. Keep `DOCS_PAGES_ENABLED=false` until DOC-09 preflight passes. First deployment, live verification and repository links remain pending.
+
 As a maintainer, I want a repeatable deployment with a stable HTTPS address and a recovery procedure so that publishing documentation is safe and reversible.
 
 **Depends on:** DOC-01, DOC-07. Production activation requires Pages administration access.
@@ -514,11 +516,11 @@ As a maintainer, I want a repeatable deployment with a stable HTTPS address and 
 
 **Acceptance criteria**
 
-- [ ] Record the selected public address. Use `https://njabulom.github.io/spancase/` as the initial project URL unless an approved custom domain is ready. Confirm the effective URL in Pages settings. Use `https://spancase.dev/` only after ownership and DNS control are confirmed.
+- [x] Record the selected public address. Use `https://njabulom.github.io/spancase/` as the initial project URL unless an approved custom domain is ready. Confirm the effective URL in Pages settings. Use `https://spancase.dev/` only after ownership and DNS control are confirmed.
 - [ ] A deployment uses the artifact produced and checked for the same trusted `main` commit. Failed checks and pull requests never publish. The deployment record identifies the commit, workflow run and live URL.
 - [ ] The site loads over HTTPS with no certificate warnings or mixed content. HTTP redirects to HTTPS. Direct visits and refreshes work on the homepage, quick start and a nested guide. The error page links back to the correct base path.
 - [ ] If using a custom domain, verify ownership, configure Pages and DNS, confirm certificate readiness and check the chosen canonical host. Otherwise document the pending domain work and launch on the verified project URL.
-- [ ] Document the operator steps for deployment, the domain configuration, the last known good release and rollback. Rehearse recovery in a preview before the first public deployment.
+- [x] Document the operator steps for deployment, the domain configuration, the last known good release and rollback. Rehearse recovery in a preview before the first public deployment.
 - [ ] Once live checks pass, link the verified site and quick start from the repository README and project description. Retain the GitHub-hosted instructions for readers who start from source.
 
 **Implementation guidance**

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { parse } from 'parse5'
 import { preview } from 'vite'
 import config from '../.vitepress/config.mjs'
@@ -305,14 +307,30 @@ const server = await preview({
   configFile: false,
   appType: 'mpa',
   base,
+  // After static assets and HTML rewrites, serve the actual Pages error document.
+  plugins: [{
+    name: 'pages-404',
+    configurePreviewServer(server) {
+      return () => server.middlewares.use((req, res, next) => {
+        const path = new URL(req.url, 'http://localhost').pathname
+        if (!req.headers.accept?.includes('text/html') || existsSync(join('.vitepress/dist', path))) return next()
+        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(readFileSync('.vitepress/dist/404.html'))
+      })
+    }
+  }],
   build: { outDir: '.vitepress/dist' },
   preview: { host: '127.0.0.1', port: 4173, strictPort: true }
 })
 
-if (process.argv.some(arg => ['--check', '--demo', '--search'].includes(arg))) {
+if (process.argv.some(arg => ['--check', '--demo', '--search', '--pages'].includes(arg))) {
   try {
     const home = new URL(server.resolvedUrls.local[0])
     if (process.argv.includes('--check')) await checkSite(home)
+    if (process.argv.includes('--pages')) {
+      const { checkPagesDeployment } = await import('./pages.mjs')
+      await checkPagesDeployment(home)
+    }
     if (process.argv.includes('--demo')) {
       const { checkDemo } = await import('./demo.mjs')
       await checkDemo(home)

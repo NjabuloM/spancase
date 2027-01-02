@@ -203,7 +203,7 @@ and [template checks](scripts/search-accessibility.test.mjs), then repeat
 the keyboard checks and inspect the accessibility tree with the dialog open.
 
 The [publication settings](.vitepress/discovery.mjs) default to
-`https://njabulom.github.io/spancase/` as the planned production address.
+`https://njabulom.github.io/spancase/` as the configured project address.
 To change hosts, set `DOCS_URL` to the complete approved HTTPS site URL
 including the trailing slash. Leave `DOCS_BASE` unset unless testing a path
 override. Routing, canonical links, social previews and the sitemap share
@@ -219,6 +219,7 @@ npm run docs:build
 npm run docs:check
 npm run docs:demo
 npm run docs:search
+npm run docs:pages
 ```
 
 Close that shell before building another preview. Only production builds
@@ -262,6 +263,13 @@ on `main` uploads `.vitepress/dist/` for Pages. Pull requests have read-only
 repository access and skip the upload and deployment. CI checks out the
 full history so the stable tag is available even on pull requests.
 
-The deployment job is disabled until DOC-08. Only that job requests Pages and
-identity token write permissions. No Pages configuration is needed for preview.
+Run `npm run docs:pages` on a production preview with Chrome to check direct
+visits, refreshes and 404 recovery. In CI, the production HTML carries the
+commit SHA so the same checks can detect a stale deployment. No Pages
+configuration is needed for preview.
+
+The [Pages operator guide](deployment.md) covers launch, verification,
+rollback and domain changes. Leave `DOCS_PAGES_ENABLED` off until DOC-09
+preflight passes. Only the deployment job requests Pages and identity token
+write permissions. The live smoke check runs separately with read-only access.
 Keep dependencies, `.staging/`, VitePress cache and build output out of Git.

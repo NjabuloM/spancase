@@ -8,9 +8,15 @@ on:
 permissions:
   contents: read
 
+env:
+  DOCS_REVISION: ${{ github.sha }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.target.outputs.url }}
+      artifact: ${{ steps.target.outputs.artifact }}
     defaults:
       run:
         working-directory: website
@@ -32,21 +38,33 @@ jobs:
         env:
           DOCS_BASE: /
           DOCS_PRODUCTION: 'true'
-        run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search
+        run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search && npm run docs:pages
       - name: Build and check the configured production site
         env:
           DOCS_PRODUCTION: 'true'
-        run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search
+        run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search && npm run docs:pages
+      - name: Read the configured Pages address
+        id: target
+        run: |
+          node --input-type=module -e "import { site } from './.vitepress/discovery.mjs'; console.log('url=' + site.href)" >> "$GITHUB_OUTPUT"
+          echo "artifact=github-pages-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Upload the checked site from main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.repository == 'NjabuloM/spancase' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5
         with:
+          name: ${{ steps.target.outputs.artifact }}
           path: website/.vitepress/dist
 
   deploy:
     needs: build
-    # DOC-08 will remove the launch guard after the preflight checks.
-    if: false && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Keep the repository variable off until DOC-09 preflight passes.
+    if: >-
+      github.repository == 'NjabuloM/spancase' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      vars.DOCS_PAGES_ENABLED == 'true'
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -54,7 +72,46 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy the artifact from this run
+      - name: Reject superseded builds and reruns from older commits
+        run: |
+          head=$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main)
+          test "${head%%[[:space:]]*}" = "$GITHUB_SHA"
+      - name: Confirm the Pages target before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_URL: ${{ needs.build.outputs.url }}
+        run: |
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq 'select(.build_type == "workflow" and .https_enforced == true) | .html_url')
+          test -n "$EXPECTED_URL" && test "$actual" = "$EXPECTED_URL"
+      - name: Deploy the checked artifact from this run
         id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
+      - name: Record the Pages deployment
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          echo "Deployed [$GITHUB_SHA]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA) to <$SITE> in [run $GITHUB_RUN_ID, attempt $GITHUB_RUN_ATTEMPT]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT)." >> "$GITHUB_STEP_SUMMARY"
+
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: website/.nvmrc
+      - run: npm ci
+        working-directory: website
+      - name: Check the published revision, HTTPS and navigation
+        working-directory: website
+        env:
+          DOCS_LIVE_URL: ${{ needs.deploy.outputs.url }}
+        run: npm run docs:live
