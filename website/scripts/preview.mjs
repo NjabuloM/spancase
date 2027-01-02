@@ -157,12 +157,34 @@ function* elementIds(node) {
   for (const child of node.childNodes ?? []) yield* elementIds(child)
 }
 
+function* assets(node) {
+  const src = attr(node, 'src')
+  if (src) yield src
+  // VitePress emits rel="preload stylesheet" for both CSS files.
+  const rel = attr(node, 'rel')?.toLowerCase().split(/\s+/)
+  if (node.tagName === 'link' && rel?.some(token => ['stylesheet', 'icon', 'preload', 'modulepreload'].includes(token))) {
+    const href = attr(node, 'href')
+    assert.ok(href, 'Missing asset URL')
+    yield href
+  }
+  for (const child of node.childNodes ?? []) yield* assets(child)
+}
+
 async function checkPages(home) {
+  const checked = new Set()
   const site = new Map()
   for (const [route, source] of pages) {
     const url = new URL(route === 'index.md' ? '' : route.replace(/\.md$/, '.html'), home)
     const html = await read(url)
     const document = parse(html)
+    for (const asset of assets(document)) {
+      const path = new URL(asset, url)
+      if (path.origin !== home.origin || checked.has(path.href)) continue
+      assert.ok(path.pathname.startsWith(base), `Asset outside ${base}: ${asset} on ${route}`)
+      const response = await fetch(path, { method: 'HEAD', redirect: 'manual' })
+      assert.equal(response.status, 200, `Missing asset ${asset} on ${route}`)
+      checked.add(path.href)
+    }
     const links = [...anchors(document)]
     site.set(url.href, { html, document, links, ids: new Set(elementIds(document)) })
     assert.ok(html.includes(`href="${base}mark.svg"`), `Missing favicon on ${route}`)
@@ -191,6 +213,7 @@ async function checkPages(home) {
       if (id) assert.ok(destination.ids.has(id), `Missing anchor ${href} on ${url}`)
     }
   }
+  console.log(`Verified ${checked.size} local assets`)
   return site
 }
 
@@ -323,10 +346,14 @@ const server = await preview({
   preview: { host: '127.0.0.1', port: 4173, strictPort: true }
 })
 
-if (process.argv.some(arg => ['--check', '--demo', '--search', '--pages'].includes(arg))) {
+if (process.argv.some(arg => ['--check', '--demo', '--search', '--pages', '--accessibility'].includes(arg))) {
   try {
     const home = new URL(server.resolvedUrls.local[0])
     if (process.argv.includes('--check')) await checkSite(home)
+    if (process.argv.includes('--accessibility')) {
+      const { checkAccessibility } = await import('./accessibility.mjs')
+      await checkAccessibility(home)
+    }
     if (process.argv.includes('--pages')) {
       const { checkPagesDeployment } = await import('./pages.mjs')
       await checkPagesDeployment(home)

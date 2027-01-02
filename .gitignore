@@ -5,6 +5,7 @@
 
 # Documentation dependencies and generated files
 /website/node_modules/
+/website/audit/
 /website/.staging/
 /website/.vitepress/cache/
 /website/.vitepress/dist/

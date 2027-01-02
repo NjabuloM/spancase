@@ -1,4 +1,4 @@
-// VitePress 1.6.4 nests a form in a button and links inside listbox options.
+// Accessibility fixes for the pinned VitePress 1.6.4 navigation, home and search templates.
 // Fix the template before Vue compiles it, retaining the stock search and focus trap.
 // Recheck these workarounds when updating VitePress.
 export const searchAccessibility = {
@@ -11,11 +11,22 @@ export const searchAccessibility = {
         ? source.split(pattern).length - 1
         : source.match(pattern)?.length ?? 0
       if (count !== expected) {
-        throw new Error(`Review VitePress search accessibility in ${id}: expected ${expected} match(es) for ${pattern}, found ${count}`)
+        throw new Error(`Review VitePress accessibility in ${id}: expected ${expected} match(es) for ${pattern}, found ${count}`)
       }
       source = source.replaceAll(pattern, replacement)
     }
 
+    if (id.endsWith('/theme-default/components/VPHome.vue')) {
+      replace('class="VPHome"', 'class="VPHome" role="main"')
+      return source
+    }
+    if (id.endsWith('/theme-default/components/VPNav.vue')) {
+      // The full-screen menu otherwise stays open above the next tab stop.
+      replace('class="VPNav"', `class="VPNav"
+        @keydown.esc="if (isScreenOpen) { closeScreen(); $event.currentTarget.querySelector('[aria-controls=VPNavScreen]').focus() }"
+        @focusout="isScreenOpen && $event.relatedTarget && !$event.currentTarget.contains($event.relatedTarget) && closeScreen()"`)
+      return source
+    }
     if (id.endsWith('/theme-default/components/VPNavBarSearchButton.vue')) {
       // Use the visible label and shortcut on desktop, with a title for the icon-only mobile button.
       replace(':aria-label=', 'aria-keyshortcuts="Control+k Meta+k /" :title=')

@@ -46,9 +46,16 @@ jobs:
       - name: Check the GitHub Pages project path
         env:
           DOCS_URL: https://njabulom.github.io/spancase/
-        run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search && npm run docs:pages
+        run: npm run docs:preflight
       - name: Build and check the configured production site
-        run: npm run docs:build && npm run docs:check && npm run docs:demo && npm run docs:search && npm run docs:pages
+        run: npm run docs:preflight
+      - name: Save production preview screenshots for review
+        uses: actions/upload-artifact@v7
+        with:
+          name: docs-screenshots-${{ github.sha }}-${{ github.run_attempt }}
+          path: website/audit/home-*.png
+          if-no-files-found: error
+          retention-days: 14
       - name: Read the configured Pages address
         id: target
         run: |

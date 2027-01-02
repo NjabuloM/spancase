@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
+import { checkDemo } from './demo.mjs'
+import { checkSearch } from './search.mjs'
+import { stable } from '../.vitepress/catalog.mjs'
 import { revision, site } from '../.vitepress/discovery.mjs'
 
 const routes = ['', 'guide/getting-started.html', 'guide/replay.html']
@@ -84,6 +87,11 @@ export async function checkPagesDeployment(home) {
     await back.click()
     await page.locator('.VPHero').waitFor()
     assert.equal(page.url(), home.href)
+    await page.locator('.VPHero').getByRole('link', { name: 'Get started' }).click()
+    await page.waitForURL(new URL(routes[1], home).href)
+    await page.getByRole('link', { name: 'release installation instructions' }).click()
+    await page.waitForURL(new URL(`releases/${stable}.html#installation-and-coordinates`, home).href)
+    await page.locator('#installation-and-coordinates').waitFor()
     checkResources()
     console.log(`Verified HTTP 404 and recovery to ${home} for ${revision ?? 'local preview'}`)
     if (!live) await checkStylesheetFailure(browser, home)
@@ -99,6 +107,8 @@ if (process.argv.includes('--live')) {
   for (let attempt = 1; ; attempt++) {
     try {
       await checkPagesDeployment(site)
+      await checkSearch(site)
+      await checkDemo(site)
       break
     } catch (error) {
       if (attempt === 3) throw error

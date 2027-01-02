@@ -2,17 +2,16 @@
 
 ## Current state
 
-The production address is `https://spancase.dev/`. On 2027-01-02 GitHub
+The production address is `https://spancase.dev/`. On 2027-01-02 the
 [Pages settings](https://github.com/NjabuloM/spancase/settings/pages)
-reported the custom domain as verified and its certificate as approved.
-GitHub Actions is the publishing source and the `github-pages` environment
-allows only the `main` branch.
+reported a verified domain, an approved certificate and HTTPS enforcement
+enabled. GitHub Actions is the publishing source. The `github-pages`
+environment allows only the `main` branch.
 
-**Launch is blocked.** The repository variable `DOCS_PAGES_ENABLED` is
-`false` pending DOC-09 preflight. Pages currently reports
-`http://spancase.dev/` with **Enforce HTTPS** off. The deployment check
+**Launch is blocked.** Keep the repository variable `DOCS_PAGES_ENABLED`
+set to `false` until DOC-09 preflight passes. Both [human checks](README.md#manual-launch-checks)
+require actual observations before approval. The deployment check also
 requires HTTPS enforcement and an exact match with the production address.
-Keep the switch off until both prerequisites pass.
 
 **Last known good public deployment** — None yet.
 The first successful deployment and live checks will establish the recovery
@@ -29,7 +28,7 @@ A build alone cannot establish a recovery point.
    passes on the candidate. Rehearse recovery as described below. Check the
    [environment](https://github.com/NjabuloM/spancase/settings/environments)
    permits only the `main` branch, with no tag rules. In Pages settings,
-   confirm GitHub Actions is selected. After approval, enable **Enforce HTTPS**
+   confirm GitHub Actions is selected. Check **Enforce HTTPS** is on
    and confirm the Pages API returns `https_enforced: true` and
    `html_url: https://spancase.dev/`. The [workflow](../.github/workflows/docs.yml)
    and [site configuration](.vitepress/discovery.mjs) must agree.
@@ -57,7 +56,7 @@ A build alone cannot establish a recovery point.
    a response. It ignores Chrome's cancellation of speculative prefetches
    during navigation. It allows three attempts for propagation. A smoke
    failure can leave a broken site live.
-5. Complete the DOC-09 live checks for search, the demo and installation.
+5. Inspect the live results for search, the demo and installation navigation.
    After they pass, add the verified homepage and
    `guide/getting-started.html` links to the root README and update the
    repository About website and description. Keep the source instructions.
